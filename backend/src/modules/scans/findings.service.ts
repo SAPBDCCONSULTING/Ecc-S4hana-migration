@@ -3,6 +3,8 @@ import type {
   Finding,
   FindingFacets,
   FindingPage,
+  Impact,
+  ImpactNode,
   ListFindingsQuery,
   ListObjectsQuery,
   ObjectPage,
@@ -23,6 +25,10 @@ const objectCursor = z.object({ k: z.string().max(200) });
 
 const RELATED_LIMIT = 500;
 const FACET_LIMIT = 200;
+/** The impact map stays readable and cheap: at most this many objects, this many steps from the change. */
+const IMPACT_MAX_NODES = 300;
+const IMPACT_MAX_AFFECTED = 150;
+const IMPACT_MAX_DEPTH = 6;
 
 @Injectable()
 export class FindingsService {
@@ -219,6 +225,116 @@ export class FindingsService {
       usesTotal: row.uses.length,
       usedByTotal: row.usedBy.length,
       findings: objectFindings.map(findingToListItem),
+    };
+  }
+
+  /**
+   * The objects one rule hits, then everything that uses them (breadth-first over used_by, one query per level),
+   * capped so a central object cannot make the map unbounded.
+   */
+  async impact(userId: string, scanId: string, ruleId: string): Promise<Impact> {
+    await this.scans.access(userId, scanId);
+    const rule = ruleId.toUpperCase();
+    const hit = await this.db
+      .select({
+        id: findings.id,
+        objectKey: findings.objectKey,
+        title: findings.title,
+        targets: findings.targets,
+      })
+      .from(findings)
+      .where(and(eq(findings.scanId, scanId), eq(findings.ruleId, rule), ne(findings.certainty, 'none')))
+      .orderBy(desc(findings.score), asc(findings.id));
+    if (hit.length === 0) throw Errors.notFound('Rule in this scan');
+
+    const findingOf = new Map(hit.slice(0, IMPACT_MAX_AFFECTED).map((f) => [f.objectKey, f.id]));
+    type Row = {
+      id: string;
+      objectKey: string;
+      name: string;
+      type: string;
+      uses: string[];
+      usedBy: string[];
+    };
+    const rows = new Map<string, Row>();
+    const level = new Map<string, number>();
+    let frontier = [...findingOf.keys()];
+    let truncated = hit.length > IMPACT_MAX_AFFECTED;
+    for (let depth = 1; frontier.length > 0; depth++) {
+      const batch = await this.db
+        .select({
+          id: scanObjects.id,
+          objectKey: scanObjects.objectKey,
+          name: scanObjects.name,
+          type: scanObjects.type,
+          uses: scanObjects.uses,
+          usedBy: scanObjects.usedBy,
+        })
+        .from(scanObjects)
+        .where(and(eq(scanObjects.scanId, scanId), inArray(scanObjects.objectKey, frontier)));
+      const next = new Set<string>();
+      for (const r of batch) {
+        if (rows.size >= IMPACT_MAX_NODES) {
+          truncated = true;
+          break;
+        }
+        rows.set(r.objectKey, r);
+        level.set(r.objectKey, depth);
+        if (depth >= IMPACT_MAX_DEPTH) {
+          if (r.usedBy.some((k) => !level.has(k))) truncated = true;
+          continue;
+        }
+        for (const k of r.usedBy) if (!level.has(k)) next.add(k);
+      }
+      if (rows.size >= IMPACT_MAX_NODES) {
+        if (next.size > 0) truncated = true;
+        break;
+      }
+      frontier = [...next].filter((k) => !level.has(k));
+    }
+
+    // Edges follow "uses" inside the map; an affected object nothing in the map leads to hangs off the change.
+    const edges: Impact['edges'] = [];
+    for (const r of rows.values()) {
+      const parents = r.uses.filter((u) => rows.has(u) && u !== r.objectKey);
+      if (findingOf.has(r.objectKey)) edges.push({ from: null, to: r.objectKey });
+      for (const u of parents)
+        if (!findingOf.has(r.objectKey) || findingOf.has(u)) edges.push({ from: u, to: r.objectKey });
+    }
+    // Column = longest chain from the change, so arrows point left to right; the pass limit stops cycles.
+    const depthOf = new Map([...rows.keys()].map((k) => [k, findingOf.has(k) ? 1 : (level.get(k) ?? 1)]));
+    for (let pass = 0; pass < IMPACT_MAX_DEPTH; pass++) {
+      let changed = false;
+      for (const e of edges) {
+        if (!e.from) continue;
+        const want = Math.min((depthOf.get(e.from) ?? 1) + 1, IMPACT_MAX_DEPTH + 1);
+        if (!findingOf.has(e.to) && want > (depthOf.get(e.to) ?? 1)) {
+          depthOf.set(e.to, want);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+
+    const nodes: ImpactNode[] = [...rows.values()]
+      .map((r) => ({
+        id: r.id,
+        objectKey: r.objectKey,
+        name: r.name,
+        type: r.type,
+        depth: depthOf.get(r.objectKey) ?? 1,
+        affected: findingOf.has(r.objectKey),
+        findingId: findingOf.get(r.objectKey) ?? null,
+      }))
+      .sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name));
+    return {
+      ruleId: rule,
+      title: hit[0]!.title,
+      targets: [...new Set(hit.flatMap((f) => f.targets))].sort().slice(0, 50),
+      nodes,
+      edges,
+      truncated,
+      affectedTotal: hit.length,
     };
   }
 }

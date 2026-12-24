@@ -185,6 +185,7 @@ function toFinding(
       target: hit.target,
       ...(hit.access ? { access: hit.access } : {}),
       ...(suggestion ? { suggestion } : {}),
+      ...(hit.comparison ? { comparison: hit.comparison } : {}),
     });
   }
   if (certainty === 'none') severity = 'low';

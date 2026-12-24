@@ -161,7 +161,9 @@ Each phase ends runnable and is verified before the next starts. Status: ☐ not
 ### Phase 3: Frontend screens ◐
 - ☑ Project page with drag-and-drop upload (type/size checks, progress, cancel) and scan list; scan page with live progress and cancel, failure and cancelled states, overview (tiles, retire callout, fix-first list, severity and action bars), findings table (filters in the URL, debounced search, facet counts, sort, show more), scan details
 - ☑ Objects tab, finding detail (current vs suggested code, replacements, impact, source), object detail (fields, uses/used by, findings); loading skeletons; not-found for unknown, foreign and malformed ids
-- ☐ Not yet: new-project wizard with pre-checks and scope, findings board view, impact map, list virtualisation beyond "show more", ECC/S4 field comparison on the finding page
+- ☑ Impact map tab: pick an SAP change, see the objects that need work and everything that depends on them (server-rendered SVG plus a table; capped at 300 objects / 6 steps, with a note when cut)
+- ☑ ECC vs S/4HANA comparison on dictionary findings (removed table, removed field, changed data element), stored with each occurrence
+- ☐ Not yet: new-project wizard with pre-checks and scope (root package), findings board view (needs the phase 4 status workflow), list virtualisation beyond "show more"
 - Verified in headless Chrome: 48-step walk-through (upload → progress → overview → filters → details → objects, bad file type, corrupt export, 16.8 MB upload, cancel, active-scan lock, viewer, foreign/malformed ids, 375 px width, console errors).
 
 ### Phase 4: Workflow and verification ☐

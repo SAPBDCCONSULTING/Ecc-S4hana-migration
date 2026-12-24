@@ -14,6 +14,66 @@ import styles from './FindingDetail.module.css';
 
 const SHOWN_FIRST = 20;
 
+type Comparison = NonNullable<Occurrence['comparison']>;
+type Side = Comparison['source'];
+
+function typeText(side: Side): string {
+  if (!side.datatype) return '';
+  const size = side.decimals ? `${side.length},${side.decimals}` : `${side.length}`;
+  return `${side.datatype} ${size}`;
+}
+
+/** Plain-language description of one side of a dictionary comparison. */
+function sideText(kind: Comparison['kind'], side: Side, isTarget: boolean): string {
+  if (kind === 'table') {
+    return side.exists
+      ? `Table with ${formatNumber(side.fields ?? 0)} fields`
+      : 'Not a table (removed, or replaced by a view)';
+  }
+  if (kind === 'field') {
+    if (!side.exists) {
+      return isTarget
+        ? `Not in the table (${formatNumber(side.fields ?? 0)} fields there)`
+        : 'Not in the table';
+    }
+    return [typeText(side), side.rollname && `data element ${side.rollname}`].filter(Boolean).join(', ');
+  }
+  return typeText(side);
+}
+
+function DictionaryComparison({ comparisons }: { comparisons: Comparison[] }) {
+  return (
+    <section className={styles.card} aria-labelledby="cmp-title">
+      <h2 id="cmp-title">ECC compared with S/4HANA</h2>
+      <p className={styles.muted}>From the reference dictionaries imported for this deployment.</p>
+      <div className={styles.scroll} tabIndex={0} role="region" aria-label="Dictionary comparison">
+        <table className={styles.replacements}>
+          <thead>
+            <tr>
+              <th scope="col">{comparisons[0]?.kind === 'data-element' ? 'Data element' : 'Object'}</th>
+              <th scope="col">ECC</th>
+              <th scope="col">S/4HANA</th>
+            </tr>
+          </thead>
+          <tbody>
+            {comparisons.map((c) => (
+              <tr key={c.name}>
+                <td>
+                  <code>{c.name}</code>
+                </td>
+                <td>{sideText(c.kind, c.source, false)}</td>
+                <td className={c.target.exists && c.kind !== 'data-element' ? undefined : styles.changed}>
+                  {sideText(c.kind, c.target, true)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 /** Only http(s) links from catalogue data are rendered, so a bad rule file cannot inject a javascript: URL. */
 function safeUrl(url: string | undefined): string | undefined {
   if (!url) return undefined;
@@ -97,6 +157,11 @@ export function FindingDetail({ finding: f }: { finding: Finding }) {
   const truncated = f.occurrenceCount > f.occurrences.length;
   const replacements = Object.entries(f.fix.replacements);
   const hasSuggestion = f.occurrences.some((o) => o.suggestion);
+  const comparisons = [
+    ...new Map(
+      f.occurrences.flatMap((o) => (o.comparison ? [[o.comparison.name, o.comparison] as const] : [])),
+    ).values(),
+  ];
 
   return (
     <div className={styles.layout}>
@@ -139,6 +204,8 @@ export function FindingDetail({ finding: f }: { finding: Finding }) {
             </table>
           )}
         </section>
+
+        {comparisons.length > 0 && <DictionaryComparison comparisons={comparisons} />}
 
         <section className={styles.card} aria-labelledby="where-title">
           <h2 id="where-title">

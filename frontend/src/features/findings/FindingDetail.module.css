@@ -232,3 +232,17 @@
   border-radius: var(--radius-sm);
   overflow-wrap: anywhere;
 }
+
+.scroll {
+  overflow-x: auto;
+}
+
+.scroll:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.changed {
+  font-weight: 600;
+  color: var(--color-bad-text);
+}

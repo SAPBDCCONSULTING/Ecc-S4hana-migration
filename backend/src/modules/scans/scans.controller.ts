@@ -3,6 +3,9 @@ import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type Finding,
   type FindingFacets,
+  type Impact,
+  type ImpactQuery,
+  impactQuerySchema,
   type ListFindingsQuery,
   listFindingsQuerySchema,
   type ListObjectsQuery,
@@ -104,6 +107,17 @@ export class ScansController {
     @Query(new ZodPipe(facetsQuerySchema)) query: z.output<typeof facetsQuerySchema>,
   ): Promise<FindingFacets> {
     return this.findings.facets(user.userId, id, query.includeInfo);
+  }
+
+  @Get('scans/:id/impact')
+  @ApiOperation({ summary: 'Impact map of one rule: affected objects and everything that depends on them' })
+  @ApiZodQuery(impactQuerySchema)
+  impact(
+    @CurrentUser() user: SessionUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(impactQuerySchema)) query: ImpactQuery,
+  ): Promise<Impact> {
+    return this.findings.impact(user.userId, id, query.ruleId);
   }
 
   @Get('findings/:id')

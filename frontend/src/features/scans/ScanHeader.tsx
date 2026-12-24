@@ -63,6 +63,7 @@ export function ScanHeader({ project, scan, current }: { project: Project; scan:
           tabs={[
             { href: `/scans/${scan.id}`, label: 'Findings' },
             { href: `/scans/${scan.id}/objects`, label: 'Objects' },
+            { href: `/scans/${scan.id}/impact`, label: 'Impact map' },
           ]}
         />
       )}

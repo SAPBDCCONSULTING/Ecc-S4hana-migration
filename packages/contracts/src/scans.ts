@@ -109,6 +109,15 @@ export const listFindingsQuerySchema = z.object({
 export type ListFindingsQuery = z.infer<typeof listFindingsQuerySchema>;
 export type ListFindingsQueryInput = z.input<typeof listFindingsQuerySchema>;
 
+const dictionarySideSchema = z.object({
+  exists: z.boolean(),
+  fields: z.number().int().optional(),
+  datatype: z.string().optional(),
+  length: z.number().int().optional(),
+  decimals: z.number().int().optional(),
+  rollname: z.string().optional(),
+});
+
 export const occurrenceSchema = z.object({
   file: z.string(),
   line: z.number().int(),
@@ -116,6 +125,15 @@ export const occurrenceSchema = z.object({
   target: z.string(),
   access: z.string().optional(),
   suggestion: z.string().optional(),
+  /** Dictionary rules only: the reference ECC and S/4HANA definitions of the target. */
+  comparison: z
+    .object({
+      kind: z.enum(['table', 'field', 'data-element']),
+      name: z.string(),
+      source: dictionarySideSchema,
+      target: dictionarySideSchema,
+    })
+    .optional(),
 });
 export type Occurrence = z.infer<typeof occurrenceSchema>;
 
@@ -249,3 +267,36 @@ export const uploadLimitsSchema = z.object({
   maxExtractBytes: z.number().int(),
 });
 export type UploadLimits = z.infer<typeof uploadLimitsSchema>;
+
+export const impactQuerySchema = z.object({
+  ruleId: z.string().trim().min(1).max(40),
+});
+export type ImpactQuery = z.infer<typeof impactQuerySchema>;
+
+export const impactNodeSchema = z.object({
+  id: z.uuid(),
+  objectKey: z.string(),
+  name: z.string(),
+  type: z.string(),
+  /** 1 = needs work for this change; 2+ = depends on an affected object (that many steps away). */
+  depth: z.number().int().min(1),
+  affected: z.boolean(),
+  /** The finding of this rule on this object, for affected nodes. */
+  findingId: z.uuid().nullable(),
+});
+
+/** One SAP change (rule) → the custom objects it hits → everything that depends on them. */
+export const impactSchema = z.object({
+  ruleId: z.string(),
+  title: z.string(),
+  /** Tables, fields or transactions the rule matched, across all affected objects. */
+  targets: z.array(z.string()),
+  nodes: z.array(impactNodeSchema),
+  /** `from` null means the SAP change itself. */
+  edges: z.array(z.object({ from: z.string().nullable(), to: z.string() })),
+  /** True when the map was cut at the node or depth limit. */
+  truncated: z.boolean(),
+  affectedTotal: z.number().int(),
+});
+export type ImpactNode = z.infer<typeof impactNodeSchema>;
+export type Impact = z.infer<typeof impactSchema>;

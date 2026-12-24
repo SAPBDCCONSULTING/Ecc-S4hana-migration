@@ -12,6 +12,27 @@ export interface Occurrence {
   access?: Access;
   /** The snippet with the rule's replacements applied, when the rule defines any. */
   suggestion?: string;
+  /** For dictionary rules: what the reference ECC and S/4HANA dictionaries say about the target. */
+  comparison?: DictionaryComparison;
+}
+
+/** One side of a dictionary comparison. `exists: false` means the target dictionary does not have it. */
+export interface DictionarySide {
+  exists: boolean;
+  /** Tables: number of fields. */
+  fields?: number;
+  datatype?: string;
+  length?: number;
+  decimals?: number;
+  rollname?: string;
+}
+
+export interface DictionaryComparison {
+  kind: 'table' | 'field' | 'data-element';
+  /** TABLE, TABLE-FIELD or the data element name. */
+  name: string;
+  source: DictionarySide;
+  target: DictionarySide;
 }
 
 /** One rule hitting one custom object. Several occurrences of the same rule in one object merge into one finding. */
