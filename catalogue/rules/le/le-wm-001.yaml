@@ -1,0 +1,31 @@
+id: LE-WM-001
+version: 1
+title: Uses classic warehouse management (LE-WM) tables
+area: LE
+description: >-
+  Classic warehouse management (LE-WM) is not the target architecture in S/4HANA: it is only available in
+  the compatibility scope with limited usage rights. The successors are Extended Warehouse Management (EWM)
+  or Stock Room Management. Code on transfer orders (LTAK, LTAP), quants (LQUA), storage bins (LAGP) or
+  storage units (LEIN) has to be reviewed.
+source:
+  type: sap-note
+  title: 'Roadmap for LE-WM (Warehouse Management) in SAP S/4HANA'
+  note: '2577428'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [LTAK, LTAP, LQUA, LAGP, LEIN] }
+certainty: potential
+severity: medium
+effort: { baseHours: 6, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Decide the warehouse target first (EWM, embedded or decentral, or Stock Room Management), then rebuild
+    the logic on the objects and APIs of the chosen solution.
+  template: null
+tests:
+  positive: [positive/zfx_ltak.prog.abap]
+  negative: [negative/zfx_likp.prog.abap]
+reviewed_by: null
+reviewed_on: null

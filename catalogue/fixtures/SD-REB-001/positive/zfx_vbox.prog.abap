@@ -1,0 +1,3 @@
+REPORT zfx_vbox.
+DATA lt_vbox TYPE STANDARD TABLE OF vbox.
+SELECT * FROM vbox INTO TABLE lt_vbox WHERE kunnr = '0000001000'.

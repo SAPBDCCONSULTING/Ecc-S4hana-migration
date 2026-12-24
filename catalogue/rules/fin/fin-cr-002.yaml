@@ -1,0 +1,32 @@
+id: FIN-CR-002
+version: 1
+title: Automates classic credit management transactions (FD32, FD33, F.28)
+area: FIN
+description: >-
+  Classic credit management (FI-AR-CR) is replaced by SAP Credit Management in S/4HANA. Credit limits are
+  maintained in the Business Partner (UKM_BP) and exposure is shown in UKM_COMMITMENTS, so recordings on
+  FD32, FD33 or F.28 no longer work.
+source:
+  type: simplification-item
+  title: 'S4TWL - Credit Management'
+  note: '2270544'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: call-reference
+  params:
+    callKind: transaction
+    names: [FD32, FD33, 'F.28']
+certainty: confirmed
+severity: high
+effort: { baseHours: 6, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Maintain credit limits in SAP Credit Management (UKM_BP or its APIs) and read exposure from
+    UKM_COMMITMENTS. Map credit control areas to credit segments first.
+  template: null
+tests:
+  positive: [positive/zfx_fd32.prog.abap]
+  negative: [negative/zfx_ukm_bp.prog.abap]
+reviewed_by: null
+reviewed_on: null

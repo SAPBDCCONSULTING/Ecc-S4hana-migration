@@ -1,0 +1,33 @@
+id: MM-PUR-001
+version: 1
+title: Automates old purchasing transactions instead of the Enjoy versions
+area: MM
+description: >-
+  The old purchase order and requisition transactions (ME21, ME22, ME23, ME24 to ME28 and ME51, ME52, ME53)
+  are not developed further: purchasing enhancements, BAdIs and BAPIs are based on the Enjoy transactions
+  (ME21N, ME51N and related), and ME28 is no longer supported. Recordings on the old transactions are a
+  conversion risk.
+source:
+  type: sap-note
+  title: 'Old purchasing transactions not supported; use ME21N/ME51N and related transactions, IDocs and BAPIs'
+  note: '1803189'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: call-reference
+  params:
+    callKind: transaction
+    names: [ME21, ME22, ME23, ME24, ME25, ME26, ME27, ME28, ME51, ME52, ME53]
+certainty: potential
+severity: medium
+effort: { baseHours: 4, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Create and change purchase orders with BAPI_PO_CREATE1 / BAPI_PO_CHANGE and requisitions with
+    BAPI_PR_CREATE / BAPI_PR_CHANGE instead of recording the old transactions.
+  template: null
+tests:
+  positive: [positive/zfx_me21.prog.abap]
+  negative: [negative/zfx_me21n.prog.abap]
+reviewed_by: null
+reviewed_on: null

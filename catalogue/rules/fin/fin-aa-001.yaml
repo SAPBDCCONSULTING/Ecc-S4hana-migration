@@ -1,0 +1,30 @@
+id: FIN-AA-001
+version: 1
+title: Writes to classic asset accounting tables that are no longer updated
+area: FIN
+description: >-
+  With the new Asset Accounting in S/4HANA, the tables ANEA, ANEP, ANEK, ANLC and ANLP are no longer
+  updated. Asset values are kept in the universal journal (ACDOCA) and planned values in FAAT_PLAN_VALUES;
+  selections are diverted to compatibility views. Writes to the old tables have no effect on asset values.
+source:
+  type: hana-guideline
+  title: 'SAP Help: Asset Accounting tables ANEA, ANEP, ANEK, ANLC and ANLP no longer updated; reads use compatibility views'
+  url: 'https://help.sap.com/saphelp_sfin200/helpdata/en/ce/fbe15459e0713be10000000a44176d/content.htm'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [ANEA, ANEP, ANEK, ANLC, ANLP], access: [write] }
+certainty: confirmed
+severity: critical
+effort: { baseHours: 8, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Remove the write access. Post asset transactions through the standard asset accounting interfaces (for
+    example the fixed asset posting BAPIs) instead of writing tables.
+  template: null
+tests:
+  positive: [positive/zfx_anep_insert.prog.abap]
+  negative: [negative/zfx_anep_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

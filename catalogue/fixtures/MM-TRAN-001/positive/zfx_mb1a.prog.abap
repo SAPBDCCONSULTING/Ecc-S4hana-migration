@@ -1,0 +1,3 @@
+REPORT zfx_mb1a.
+DATA lt_bdc TYPE STANDARD TABLE OF bdcdata.
+CALL TRANSACTION 'MB1A' USING lt_bdc MODE 'N'.
