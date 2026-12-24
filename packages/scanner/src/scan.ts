@@ -1,6 +1,7 @@
 import { parseExport, parseFiles, type ParsedExport, type ParseWarning } from '@migrax/abap-parser';
 import {
   type CatalogueLoadResult,
+  dependents,
   type DictionaryLookup,
   type EngineOptions,
   type Finding,
@@ -8,6 +9,7 @@ import {
   runScan,
   type ScanSummary,
   type SystemInfo,
+  type FieldFact,
 } from '@migrax/rule-engine';
 import { DictionaryStore, type StoreMeta } from '@migrax/sap-dictionary';
 
@@ -21,6 +23,24 @@ export interface ScanRequest {
   dictionary?: { sourceDir: string; targetDir: string };
   targetRelease?: string;
   engine?: Pick<EngineOptions, 'scoring' | 'customHandlers'>;
+}
+
+/** What a consumer needs to store about each object; the heavy facts (references, patterns) stay out. */
+export interface ObjectSummary {
+  key: string;
+  type: string;
+  name: string;
+  package: string;
+  description?: string;
+  loc: number;
+  unreadable: boolean;
+  files: string[];
+  tableClass?: string;
+  fields?: Omit<FieldFact, 'include'>[];
+  usage: { runs: number; lastRun?: string } | null;
+  uses: string[];
+  usedBy: string[];
+  dependentsTotal: number;
 }
 
 export interface ScanReport {
@@ -39,8 +59,7 @@ export interface ScanReport {
   prechecks: Precheck[];
   summary: ScanSummary;
   findings: Finding[];
-  /** Object key → keys of the objects it uses. */
-  dependencies: Record<string, string[]>;
+  objects: ObjectSummary[];
 }
 
 type DictionaryMeta = Pick<StoreMeta, 'system' | 'release' | 'importedAt'>;
@@ -122,6 +141,27 @@ export async function scan(request: ScanRequest): Promise<ScanReport> {
     prechecks: result.prechecks,
     summary: result.summary,
     findings: result.findings,
-    dependencies: Object.fromEntries([...result.graph.uses].map(([k, v]) => [k, [...v].sort()])),
+    objects: parsed.objects.map((o) => {
+      const usedBy = [...(result.graph.usedBy.get(o.key) ?? [])].sort();
+      const runsKnown = parsed.usage && ['PROG', 'CLAS', 'FUGR', 'INTF'].includes(o.type);
+      return {
+        key: o.key,
+        type: o.type,
+        name: o.name,
+        package: o.package,
+        ...(o.description ? { description: o.description } : {}),
+        loc: o.loc,
+        unreadable: o.unreadable ?? false,
+        files: o.files,
+        ...(o.tableClass ? { tableClass: o.tableClass } : {}),
+        ...(o.fields ? { fields: o.fields.map(({ include: _include, ...f }) => f) } : {}),
+        // Same rule as the engine: an executable object missing from collected usage data never ran.
+        usage: runsKnown ? (parsed.usage![o.key] ?? { runs: 0 }) : null,
+        uses: [...(result.graph.uses.get(o.key) ?? [])].sort(),
+        usedBy,
+        // Objects nobody uses skip the graph walk, which keeps large exports fast.
+        dependentsTotal: usedBy.length === 0 ? 0 : dependents(result.graph, o.key).total,
+      };
+    }),
   };
 }

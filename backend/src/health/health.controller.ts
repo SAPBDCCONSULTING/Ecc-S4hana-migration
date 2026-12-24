@@ -5,6 +5,7 @@ import type Redis from 'ioredis';
 import type { Pool } from 'pg';
 import { REDIS } from '../common/redis.module';
 import { PG_POOL } from '../database/database.module';
+import { StorageService } from '../modules/storage/storage.service';
 import { Public } from '../modules/identity/auth.decorators';
 
 async function check(fn: () => Promise<unknown>, timeoutMs = 2_000): Promise<'up' | 'down'> {
@@ -26,6 +27,7 @@ export class HealthController {
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly storage: StorageService,
   ) {}
 
   @Get('live')
@@ -35,14 +37,15 @@ export class HealthController {
   }
 
   @Get('ready')
-  @ApiOperation({ summary: 'Database and Redis are reachable' })
+  @ApiOperation({ summary: 'Database, Redis and object storage are reachable' })
   async ready(@Res({ passthrough: true }) reply: FastifyReply) {
-    const [database, redis] = await Promise.all([
+    const [database, redis, storage] = await Promise.all([
       check(() => this.pool.query('select 1')),
       check(() => this.redis.ping()),
+      check(() => this.storage.ping()),
     ]);
-    const ok = database === 'up' && redis === 'up';
+    const ok = database === 'up' && redis === 'up' && storage === 'up';
     void reply.status(ok ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
-    return { status: ok ? 'up' : 'down', checks: { database, redis } };
+    return { status: ok ? 'up' : 'down', checks: { database, redis, storage } };
   }
 }

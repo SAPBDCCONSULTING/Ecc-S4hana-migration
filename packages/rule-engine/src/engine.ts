@@ -46,13 +46,22 @@ function inRelease(rule: Rule, target?: string): boolean {
   return Number(rule.releases.from) <= t && (!rule.releases.to || t <= Number(rule.releases.to));
 }
 
-/** Applies the rule's old→new replacements to a snippet (whole words, case-preserving to upper/lower). */
+/**
+ * Applies the rule's old→new replacements to a snippet, case-preserving to upper/lower. A word-like edge of the
+ * pattern must sit on a word boundary (VBUK does not match ZVBUK), while a punctuation edge may follow a word:
+ * `+0(18)` matches in `iv_matnr+0(18)`. Longer patterns apply first.
+ */
 export function suggest(snippet: string, replacements: Record<string, string>): string | undefined {
   let out = snippet;
-  for (const [from, to] of Object.entries(replacements)) {
-    out = out.replace(
-      new RegExp(`(?<![\\w/])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w])`, 'gi'),
-      (m) => (m === m.toLowerCase() ? to.toLowerCase() : to),
+  // Longest first, so `+0(18)` is replaced as a whole before its part `(18)`.
+  const ordered = Object.entries(replacements).sort(([a], [b]) => b.length - a.length);
+  for (const [from, to] of ordered) {
+    if (!from) continue;
+    const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const before = /^\w/.test(from) ? '(?<![\\w/])' : '';
+    const after = /\w$/.test(from) ? '(?![\\w])' : '';
+    out = out.replace(new RegExp(`${before}${escaped}${after}`, 'gi'), (m) =>
+      m === m.toLowerCase() ? to.toLowerCase() : to,
     );
   }
   return out === snippet ? undefined : out;

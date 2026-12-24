@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import fastifyCookie from '@fastify/cookie';
 import fastifyHelmet from '@fastify/helmet';
+import fastifyMultipart from '@fastify/multipart';
 import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -26,6 +27,16 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   await app.register(fastifyCookie);
+  // Exports stream straight to S3 (see modules/scans/upload.ts); these limits bound what one request may send.
+  await app.register(fastifyMultipart, {
+    limits: {
+      fileSize: Math.max(env.UPLOAD_MAX_MB, env.EXTRACT_MAX_MB) * 1024 * 1024,
+      files: 2,
+      fields: 0,
+      parts: 2,
+      headerPairs: 100,
+    },
+  });
   await app.register(fastifyHelmet, { contentSecurityPolicy: env.NODE_ENV === 'production' });
   app
     .getHttpAdapter()

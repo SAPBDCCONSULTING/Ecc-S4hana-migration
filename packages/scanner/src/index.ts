@@ -1,1 +1,1 @@
-export { scan, ENGINE_VERSION, type ScanRequest, type ScanReport } from './scan';
+export { scan, ENGINE_VERSION, type ScanRequest, type ScanReport, type ObjectSummary } from './scan';

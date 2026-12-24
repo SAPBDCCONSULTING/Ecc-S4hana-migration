@@ -50,8 +50,9 @@ export function dependents(
   const direct = graph.usedBy.get(key) ?? new Set<string>();
   const seen = new Set<string>();
   const queue = [...direct];
-  while (queue.length) {
-    const k = queue.shift()!;
+  // Index pointer instead of shift(): shift is O(n) per call and makes large graphs quadratic.
+  for (let i = 0; i < queue.length; i++) {
+    const k = queue[i]!;
     if (seen.has(k) || k === key) continue;
     seen.add(k);
     for (const next of graph.usedBy.get(k) ?? []) queue.push(next);

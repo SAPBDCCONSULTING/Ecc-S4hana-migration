@@ -1,5 +1,20 @@
+import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { loadEnvFiles } from './load-env';
+
+/** Repository root (works from src/ under tsx and from dist/ after build). Relative paths resolve from here. */
+const REPO_ROOT = resolve(__dirname, '..', '..', '..');
+const path = (fallback: string) =>
+  z
+    .string()
+    .min(1)
+    .default(fallback)
+    .transform((p) => (isAbsolute(p) ? p : resolve(REPO_ROOT, p)));
+const systemName = (fallback: string) =>
+  z
+    .string()
+    .regex(/^[a-z0-9_-]+$/i, 'letters, digits, - and _ only')
+    .default(fallback);
 
 const bool = z
   .enum(['true', 'false'])
@@ -20,6 +35,17 @@ const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_FORCE_PATH_STYLE: bool,
+  /** Local development only: create the bucket on start. Production buckets are provisioned separately. */
+  S3_AUTO_CREATE_BUCKET: bool,
+  UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(2048).default(200),
+  EXTRACT_MAX_MB: z.coerce.number().int().min(1).max(200).default(20),
+  CATALOGUE_DIR: path('catalogue'),
+  DICTIONARY_DIR: path('data/dictionary'),
+  DICTIONARY_SOURCE: systemName('ecc'),
+  DICTIONARY_TARGET: systemName('s4hana'),
+  SCAN_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+  SCAN_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(240).default(30),
+  SCAN_MAX_HEAP_MB: z.coerce.number().int().min(256).max(32768).default(4096),
   SESSION_TTL_HOURS: z.coerce
     .number()
     .int()
