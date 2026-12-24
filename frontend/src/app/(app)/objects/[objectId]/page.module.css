@@ -1,0 +1,27 @@
+.header {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
+}
+
+.header h1 {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.sub,
+.description {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.sub code {
+  font-family: var(--font-mono);
+  color: var(--color-text);
+}
+
+.description {
+  color: var(--color-text);
+  max-width: 75ch;
+}

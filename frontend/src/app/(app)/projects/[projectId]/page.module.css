@@ -1,0 +1,9 @@
+.stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.sectionTitle {
+  font-size: 1rem;
+  margin-bottom: var(--space-3);
+}

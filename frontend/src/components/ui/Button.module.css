@@ -16,6 +16,10 @@
     border-color var(--duration) var(--ease);
 }
 
+.button:hover {
+  text-decoration: none;
+}
+
 .button:hover:not(:disabled) {
   background: #f0f3f8;
 }

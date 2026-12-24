@@ -1,0 +1,31 @@
+.severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.severity i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: #9aa3b5;
+}
+
+.severity .critical {
+  background: var(--color-bad);
+}
+
+.severity .high {
+  background: var(--color-serious);
+}
+
+.severity .medium {
+  background: var(--color-warn);
+}
+
+.severity .low {
+  background: var(--color-series);
+}

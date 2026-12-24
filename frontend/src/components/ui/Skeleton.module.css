@@ -1,0 +1,47 @@
+.page {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.shimmer {
+  background: linear-gradient(90deg, #eef1f6 0%, #f7f9fc 50%, #eef1f6 100%);
+  background-size: 200% 100%;
+  border-radius: var(--radius-md);
+  animation: shimmer 1.2s linear infinite;
+}
+
+.title {
+  width: min(320px, 70%);
+  height: 32px;
+  border-radius: var(--radius-sm);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+}
+
+.tile {
+  height: 104px;
+}
+
+.panel {
+  height: 200px;
+}
+
+.table {
+  height: 420px;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
+}

@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes } from 'react';
+import Link from 'next/link';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react';
 import styles from './Button.module.css';
 
 type Variant = 'primary' | 'secondary' | 'ghost';
@@ -27,4 +28,13 @@ export function Button({
       {children}
     </button>
   );
+}
+
+/** A link that looks like a button (navigation, not an action). */
+export function ButtonLink({
+  variant = 'secondary',
+  className,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; variant?: Variant }) {
+  return <Link {...rest} className={[styles.button, styles[variant], className].filter(Boolean).join(' ')} />;
 }

@@ -1,4 +1,5 @@
 import type { Project } from '@migrax/contracts';
+import Link from 'next/link';
 import styles from './ProjectList.module.css';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -29,7 +30,11 @@ export function ProjectList({
       <ul className={styles.grid}>
         {projects.map((p) => (
           <li key={p.id} className={styles.card}>
-            <h2 className={styles.name}>{p.name}</h2>
+            <h2 className={styles.name}>
+              <Link href={`/projects/${p.id}`} className={styles.cardLink}>
+                {p.name}
+              </Link>
+            </h2>
             <p className={styles.meta}>ECC → S/4HANA {p.targetRelease} · Brownfield</p>
             {p.description && <p className={styles.description}>{p.description}</p>}
             <p className={styles.date}>Created {dateFormat.format(new Date(p.createdAt))}</p>

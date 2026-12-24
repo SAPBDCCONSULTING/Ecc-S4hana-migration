@@ -1,0 +1,22 @@
+.empty {
+  padding: var(--space-7) var(--space-4);
+  text-align: center;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+.empty h2 {
+  color: var(--color-text);
+  font-size: 1rem;
+}
+
+.text {
+  max-width: 60ch;
+  margin: 0 auto;
+}
+
+.action {
+  margin-top: var(--space-4);
+}

@@ -1,0 +1,21 @@
+.stack {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.sectionTitle {
+  font-size: 1rem;
+  margin-bottom: var(--space-3);
+}
+
+.findings {
+  scroll-margin-top: var(--space-5);
+  min-width: 0;
+}
+
+.code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  opacity: 0.8;
+}
