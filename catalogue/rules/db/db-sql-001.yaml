@@ -1,0 +1,26 @@
+id: DB-SQL-001
+version: 1
+title: Native SQL (EXEC SQL) written for the old database
+area: DB
+description: >-
+  Native SQL is passed to the database unchanged. Statements written for Oracle, DB2 or SQL Server syntax may
+  fail or behave differently on SAP HANA.
+source:
+  type: hana-guideline
+  title: 'Custom code on SAP HANA: no implicit sort order, no database-specific SQL'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: statement-pattern
+  params: { pattern: native-sql }
+certainty: potential
+severity: high
+effort: { baseHours: 4, perOccurrenceHours: 2 }
+fix:
+  summary: Replace with Open SQL / ABAP SQL where possible; otherwise rewrite and test the statement for SAP HANA.
+  template: null
+tests:
+  positive: [positive/zfx_execsql.prog.abap]
+  negative: [negative/zfx_opensql.prog.abap]
+reviewed_by: null
+reviewed_on: null

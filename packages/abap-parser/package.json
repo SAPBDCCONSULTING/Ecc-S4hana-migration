@@ -1,0 +1,21 @@
+{
+  "name": "@migrax/abap-parser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turns an abapGit export into normalised facts (objects, fields, references, statement patterns)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@abaplint/core": "^2.120.154",
+    "@migrax/rule-engine": "0.1.0",
+    "fast-xml-parser": "^5.12.2",
+    "fflate": "^0.8.4",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,30 @@
+id: FIN-IDX-001
+version: 1
+title: Writes to FI index or totals tables replaced by compatibility views
+area: FIN
+description: >-
+  BSIS, BSAS, BSID, BSAD, BSIK, BSAK, GLT0, FAGLFLEXT, FAGLBSIS and FAGLBSAS are replaced by read-only
+  compatibility views in S/4HANA. Write access (INSERT, UPDATE, MODIFY, DELETE) is no longer possible.
+source:
+  type: simplification-item
+  title: 'Simplified finance data model: index and totals tables replaced by read-only compatibility views over ACDOCA'
+  note: '1976487'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params:
+    { tables: [BSIS, BSAS, BSID, BSAD, BSIK, BSAK, GLT0, FAGLFLEXT, FAGLBSIS, FAGLBSAS], access: [write] }
+certainty: confirmed
+severity: critical
+effort: { baseHours: 8, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Remove the write access. Post through the standard FI interfaces (for example BAPI_ACC_DOCUMENT_POST); do not
+    write to ACDOCA directly.
+  template: null
+tests:
+  positive: [positive/zfx_glt0_update.prog.abap]
+  negative: [negative/zfx_glt0_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

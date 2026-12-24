@@ -1,0 +1,31 @@
+id: CA-MATNR-003
+version: 1
+title: Material number variable declared with a fixed length of 18
+area: CA
+description: >-
+  A variable that holds a material number but is declared as TYPE c LENGTH 18 truncates 40-character material
+  numbers silently.
+source:
+  type: simplification-item
+  title: 'S4TWL - Material Number Field Length Extension (18 to 40 characters)'
+  note: '2267140'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: field-type
+  params:
+    target: variable
+    namePattern: 'MATNR|MATERIAL|_MAT'
+    oldLength: 18
+certainty: confirmed
+severity: medium
+effort: { baseHours: 0.5, perOccurrenceHours: 0.25 }
+fix:
+  summary: Declare the variable with TYPE matnr.
+  template: retype-variable
+  replacements: { 'TYPE c LENGTH 18': 'TYPE matnr' }
+tests:
+  positive: [positive/zfx_var18.prog.abap]
+  negative: [negative/zfx_var_matnr.prog.abap]
+reviewed_by: null
+reviewed_on: null

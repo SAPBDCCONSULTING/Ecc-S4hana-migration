@@ -1,0 +1,27 @@
+id: MM-MSEG-001
+version: 1
+title: Writes directly to material document or stock tables
+area: MM
+description: >-
+  In S/4HANA material documents are stored in MATDOC. MKPF, MSEG and the stock aggregate tables (MARD, MCHB,
+  MKOL, MSKA, MSPR, MSLB and the stock fields of MARC) are served by compatibility views. Direct writes to them
+  no longer work and would bypass inventory logic.
+source:
+  type: simplification-item
+  title: 'Inventory Management: new data model with material document table MATDOC (MKPF/MSEG and stock aggregates replaced)'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [MKPF, MSEG, MARD, MCHB, MKOL, MSKA, MSPR, MSLB, MATDOC], access: [write] }
+certainty: confirmed
+severity: critical
+effort: { baseHours: 8, perOccurrenceHours: 2 }
+fix:
+  summary: Post goods movements through BAPI_GOODSMVT_CREATE (or the equivalent released API) instead of writing tables.
+  template: null
+tests:
+  positive: [positive/zfx_mseg_update.prog.abap]
+  negative: [negative/zfx_mseg_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

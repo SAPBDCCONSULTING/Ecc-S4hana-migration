@@ -1,0 +1,26 @@
+id: GEN-PARSE-001
+version: 1
+title: Statement the scanner could not read
+area: GEN
+description: >-
+  The parser did not recognise this statement (unusual syntax, macros or code for a different release), so no
+  rule could be checked against it.
+source:
+  type: best-practice
+  title: 'Static analysis limits: code the scanner cannot fully resolve'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: fallback
+  params: { check: unparsed }
+certainty: potential
+severity: medium
+effort: { baseHours: 0.5, perOccurrenceHours: 0.25 }
+fix:
+  summary: Review the statement by hand against the change list.
+  template: null
+tests:
+  positive: [positive/zfx_garbage.prog.abap]
+  negative: [negative/zfx_clean.prog.abap]
+reviewed_by: null
+reviewed_on: null

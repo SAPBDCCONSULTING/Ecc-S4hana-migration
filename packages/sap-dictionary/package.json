@@ -1,0 +1,18 @@
+{
+  "name": "@migrax/sap-dictionary",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Imports reference SAP dictionary exports (DD02L/DD03L) into a compact store, looks them up and compares two systems",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@migrax/rule-engine": "0.1.0",
+    "fflate": "^0.8.4"
+  }
+}

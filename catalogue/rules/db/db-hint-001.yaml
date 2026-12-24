@@ -1,0 +1,26 @@
+id: DB-HINT-001
+version: 1
+title: Database hint for the old database
+area: DB
+description: >-
+  %_HINTS for Oracle, DB2 or MSSQL are ignored on SAP HANA; the performance tuning they encoded is lost and may
+  need a different solution.
+source:
+  type: hana-guideline
+  title: 'Custom code on SAP HANA: no implicit sort order, no database-specific SQL'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: statement-pattern
+  params: { pattern: db-hint }
+certainty: potential
+severity: low
+effort: { baseHours: 0.5, perOccurrenceHours: 0.25 }
+fix:
+  summary: Remove the hint and measure the statement on SAP HANA.
+  template: null
+tests:
+  positive: [positive/zfx_hint.prog.abap]
+  negative: [negative/zfx_nohint.prog.abap]
+reviewed_by: null
+reviewed_on: null

@@ -1,0 +1,32 @@
+id: FIN-IDX-002
+version: 1
+title: Reads FI index or totals tables now served by compatibility views
+area: FIN
+description: >-
+  Reads of BSIS, BSAS, BSID, BSAD, BSIK, BSAK, GLT0, FAGLFLEXT, FAGLBSIS and FAGLBSAS still work through
+  compatibility views that aggregate ACDOCA, but they can be slow and some additions (such as ORDER BY PRIMARY
+  KEY) behave differently.
+source:
+  type: simplification-item
+  title: 'Simplified finance data model: index and totals tables replaced by read-only compatibility views over ACDOCA'
+  note: '1976487'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params:
+    {
+      tables: [BSIS, BSAS, BSID, BSAD, BSIK, BSAK, GLT0, FAGLFLEXT, FAGLBSIS, FAGLBSAS],
+      access: [read, type],
+    }
+certainty: potential
+severity: low
+effort: { baseHours: 1, perOccurrenceHours: 0.5 }
+fix:
+  summary: Usually no change needed. For heavy reports read ACDOCA (or the released CDS views) directly; avoid ORDER BY PRIMARY KEY on these views.
+  template: null
+tests:
+  positive: [positive/zfx_bsid_read.prog.abap]
+  negative: [negative/zfx_bkpf_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

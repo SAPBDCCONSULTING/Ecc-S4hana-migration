@@ -1,0 +1,5 @@
+REPORT zfx_execsql.
+DATA lv_cnt TYPE i.
+EXEC SQL.
+  SELECT COUNT(*) INTO :lv_cnt FROM mara WHERE ROWNUM < 10
+ENDEXEC.

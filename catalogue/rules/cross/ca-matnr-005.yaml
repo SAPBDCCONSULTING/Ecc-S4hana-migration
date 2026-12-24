@@ -1,0 +1,31 @@
+id: CA-MATNR-005
+version: 1
+title: CDS view casts the material number to 18 characters
+area: CA
+description: >-
+  A CDS view that casts a material number to abap.char(18) truncates extended material numbers for every
+  consumer of the view.
+source:
+  type: simplification-item
+  title: 'S4TWL - Material Number Field Length Extension (18 to 40 characters)'
+  note: '2267140'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: statement-pattern
+  params:
+    pattern: cds-cast
+    lengths: ['18']
+    textPattern: 'matnr|material'
+certainty: confirmed
+severity: medium
+effort: { baseHours: 1, perOccurrenceHours: 0.5 }
+fix:
+  summary: Remove the cast or cast to the data element (cast( ... as matnr )).
+  template: replace-cast
+  replacements: { 'abap.char(18)': 'matnr' }
+tests:
+  positive: [positive/zfx_i_mat18.ddls.asddls]
+  negative: [negative/zfx_i_mat.ddls.asddls]
+reviewed_by: null
+reviewed_on: null

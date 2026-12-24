@@ -1,0 +1,3 @@
+REPORT zfx_hint.
+DATA lt_mara TYPE STANDARD TABLE OF mara.
+SELECT * FROM mara INTO TABLE lt_mara WHERE mtart = 'FERT' %_HINTS ORACLE 'INDEX("MARA" "MARA~T")'.

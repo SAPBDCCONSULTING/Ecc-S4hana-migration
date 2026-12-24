@@ -1,0 +1,31 @@
+id: CA-MATNR-002
+version: 1
+title: Customer data element or domain copies the material number with length 18
+area: CA
+description: >-
+  A customer data element or domain that represents the material number with a fixed length of 18 keeps every
+  field and variable typed with it at the old length.
+source:
+  type: simplification-item
+  title: 'S4TWL - Material Number Field Length Extension (18 to 40 characters)'
+  note: '2267140'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: field-type
+  params:
+    target: data-element
+    namePattern: 'MATNR|MATERIAL'
+    oldLength: 18
+    datatypes: [CHAR]
+certainty: confirmed
+severity: medium
+effort: { baseHours: 3, perOccurrenceHours: 0 }
+fix:
+  summary: Replace the customer data element by SAP's MATNR in all fields and declarations, then delete it.
+  template: null
+tests:
+  positive: [positive/zfxmatnr18.dtel.xml, positive/zfxmatnr18d.doma.xml]
+  negative: [negative/zfxmatnr.dtel.xml]
+reviewed_by: null
+reviewed_on: null

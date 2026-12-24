@@ -1,0 +1,2 @@
+REPORT zfx_garbage.
+THIS IS NOT ABAP AT ALL.

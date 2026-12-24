@@ -1,0 +1,5 @@
+REPORT zfi_cust_upload.
+DATA lt_bdc TYPE STANDARD TABLE OF bdcdata.
+
+START-OF-SELECTION.
+  CALL TRANSACTION 'XD01' USING lt_bdc MODE 'N' UPDATE 'S'.

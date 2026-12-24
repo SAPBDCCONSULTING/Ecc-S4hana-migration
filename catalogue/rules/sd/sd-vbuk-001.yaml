@@ -1,0 +1,33 @@
+id: SD-VBUK-001
+version: 1
+title: Reads or writes the removed SD status tables VBUK / VBUP
+area: SD
+description: >-
+  In S/4HANA the SD status tables VBUK (header status) and VBUP (item status) no longer exist. Their fields
+  moved into the document tables: VBAK/VBAP for sales documents, LIKP/LIPS for deliveries, VBRK/VBRP for
+  billing documents. Code that reads or writes VBUK/VBUP stops working.
+source:
+  type: simplification-item
+  title: 'S4TWL - SD Simplified Data Models (status tables VBUK/VBUP removed, fields moved to document tables)'
+  note: '2267306'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [VBUK, VBUP] }
+certainty: confirmed
+severity: high
+overrides:
+  - { when: { access: write }, severity: critical }
+effort: { baseHours: 2, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Read the status fields from the document's own table instead: VBAK (header) / VBAP (item) for sales
+    documents; use LIKP/LIPS or VBRK/VBRP for deliveries and billing documents.
+  template: replace-table
+  replacements: { VBUK: VBAK, VBUP: VBAP }
+tests:
+  positive: [positive/zfx_vbuk_read.prog.abap, positive/zfx_vbup_type.prog.abap]
+  negative: [negative/zfx_vbak_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

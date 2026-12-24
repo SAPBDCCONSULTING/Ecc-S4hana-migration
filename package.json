@@ -1,0 +1,43 @@
+{
+  "name": "migrax",
+  "private": true,
+  "description": "ECC to S/4HANA custom code and data model assessment",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d --wait",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "build:packages": "tsc -b tsconfig.packages.json",
+    "build": "npm run build:packages && npm run build -w backend && npm run build -w frontend",
+    "dev": "concurrently -k -n packages,api,web -c gray,blue,magenta \"tsc -b -w --preserveWatchOutput tsconfig.packages.json\" \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "db:generate": "npm run db:generate -w backend --",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend",
+    "lint": "eslint .",
+    "typecheck": "npm run build:packages && npm run typecheck -w backend && npm run typecheck -w frontend",
+    "format": "prettier --write .",
+    "test": "npm run build:packages && vitest run",
+    "catalogue:test": "npm run build:packages && vitest run catalogue",
+    "dictionary:import": "npm run build:packages && node packages/sap-dictionary/dist/cli.js import",
+    "dictionary:compare": "npm run build:packages && node packages/sap-dictionary/dist/cli.js compare",
+    "scan:cli": "npm run build:packages && node packages/scanner/dist/cli.js",
+    "sample:zip": "node samples/make-zip.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

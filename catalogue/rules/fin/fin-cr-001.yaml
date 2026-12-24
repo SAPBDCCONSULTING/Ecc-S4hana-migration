@@ -1,0 +1,32 @@
+id: FIN-CR-001
+version: 1
+title: Uses classic credit management tables (KNKK, KNKA, S066, S067)
+area: FIN
+description: >-
+  Classic credit management (FI-AR-CR) is replaced by SAP Credit Management (FIN-FSCM-CR) in S/4HANA. Credit
+  limits and exposure are no longer kept in KNKK/KNKA or the credit info structures S066/S067.
+source:
+  type: simplification-item
+  title: 'Credit Management (FI-AR-CR) and SAP S/4HANA'
+  note: '2270544'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [KNKK, KNKA, S066, S067] }
+certainty: confirmed
+severity: high
+overrides:
+  - { when: { access: write }, severity: critical }
+effort: { baseHours: 6, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Read credit segment data from SAP Credit Management (for example UKMBP_CMS_SGM for credit limits) or use its
+    APIs. Mapping of credit control areas to credit segments must be decided in the project.
+  template: replace-table
+  replacements: { KNKK: UKMBP_CMS_SGM }
+tests:
+  positive: [positive/zfx_knkk.prog.abap]
+  negative: [negative/zfx_knb1.prog.abap]
+reviewed_by: null
+reviewed_on: null

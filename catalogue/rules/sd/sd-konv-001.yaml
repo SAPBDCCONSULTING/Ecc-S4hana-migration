@@ -1,0 +1,32 @@
+id: SD-KONV-001
+version: 1
+title: Uses pricing condition table KONV, replaced by PRCD_ELEMENTS
+area: SD
+description: >-
+  In S/4HANA document pricing conditions are stored in PRCD_ELEMENTS. KONV is no longer filled, so reads return
+  nothing and writes have no effect on the document.
+source:
+  type: simplification-item
+  title: 'S/4HANA: Data Model Changes in Pricing and Condition Technique'
+  note: '2220005'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [KONV] }
+certainty: confirmed
+severity: high
+overrides:
+  - { when: { access: write }, severity: critical }
+effort: { baseHours: 3, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Read PRCD_ELEMENTS instead of KONV (same key KNUMV/KPOSN). Writes must go through the pricing APIs, never
+    directly to the table.
+  template: replace-table
+  replacements: { KONV: PRCD_ELEMENTS }
+tests:
+  positive: [positive/zfx_konv.prog.abap]
+  negative: [negative/zfx_prcd.prog.abap]
+reviewed_by: null
+reviewed_on: null

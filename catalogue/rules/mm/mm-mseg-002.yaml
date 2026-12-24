@@ -1,0 +1,27 @@
+id: MM-MSEG-002
+version: 1
+title: Reads MKPF / MSEG, now served from MATDOC
+area: MM
+description: >-
+  Reads of MKPF and MSEG still work in S/4HANA through compatibility views over MATDOC, but each read joins the
+  new table. Heavy reports are slower than reading MATDOC directly.
+source:
+  type: simplification-item
+  title: 'Inventory Management: new data model with material document table MATDOC (MKPF/MSEG and stock aggregates replaced)'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [MKPF, MSEG], access: [read, type] }
+certainty: potential
+severity: low
+effort: { baseHours: 1, perOccurrenceHours: 0.5 }
+fix:
+  summary: Optional. Read MATDOC directly in performance-critical code; field names largely match MKPF/MSEG.
+  template: replace-table
+  replacements: { MSEG: MATDOC, MKPF: MATDOC }
+tests:
+  positive: [positive/zfx_mseg_read.prog.abap]
+  negative: [negative/zfx_matdoc_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

@@ -1,0 +1,60 @@
+id: BP-TRAN-001
+version: 1
+title: Automates obsolete customer/vendor master transactions
+area: BP
+description: >-
+  In S/4HANA customers and vendors are maintained as Business Partners (transaction BP). Transactions such as
+  XD01, XK01, FD01, FK01, VD01 and MK01 are no longer used for maintenance, so batch input or CALL TRANSACTION
+  recordings on them break.
+source:
+  type: simplification-item
+  title: 'S4TWL - Business Partner Approach (customer/vendor master maintained via Business Partner)'
+  note: '2265093'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: call-reference
+  params:
+    callKind: transaction
+    names:
+      [
+        XD01,
+        XD02,
+        XD05,
+        XD06,
+        XD07,
+        XK01,
+        XK02,
+        XK05,
+        XK06,
+        XK07,
+        FD01,
+        FD02,
+        FD05,
+        FD06,
+        FK01,
+        FK02,
+        FK05,
+        FK06,
+        VD01,
+        VD02,
+        VD05,
+        VD06,
+        MK01,
+        MK02,
+        MK05,
+        MK06,
+      ]
+certainty: confirmed
+severity: high
+effort: { baseHours: 16, perOccurrenceHours: 4 }
+fix:
+  summary: >-
+    Rebuild the automation on the Business Partner APIs (for example the CVI/BP maintenance classes or released
+    BP APIs). Needs a functional decision on BP roles and number ranges.
+  template: null
+tests:
+  positive: [positive/zfx_xd01.prog.abap]
+  negative: [negative/zfx_va03.prog.abap]
+reviewed_by: null
+reviewed_on: null

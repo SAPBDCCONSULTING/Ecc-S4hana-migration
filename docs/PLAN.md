@@ -1,0 +1,185 @@
+# Build plan
+
+How the product is built, in what order, and what "done" means for each phase. Product context: [CONTEXT.md](CONTEXT.md). Decisions: section 12 of [CLAUDE.md](../CLAUDE.md).
+
+## 1. Architecture
+
+Modular monolith: one backend codebase started as two process types (API and worker), one frontend, pure libraries for parsing and rules.
+
+```
+Customer SAP ── abapGit ZIP + extract.json ──▶ upload
+                                                │
+Browser ── Next.js (frontend) ── /api/* proxy ──▶ Backend API (NestJS on Fastify) ──▶ S3 (uploads, source)
+                                                │            │
+                                                │            ▼
+                                                │      PostgreSQL (Drizzle) ◀──┐
+                                                ▼                              │
+                                          Redis (BullMQ queues) ──▶ Workers (same backend code)
+                                                                   use packages: abap-parser, rule-engine,
+                                                                   sap-dictionary, catalogue, AI provider (OpenAI)
+```
+
+- The browser only talks to the Next.js origin; Next.js proxies `/api/*` to the backend. Session cookies stay first-party, no CORS needed.
+- Long work (ingest, parse, analyse, reports, AI) runs in workers through BullMQ. The API never blocks on it.
+- Workers scale horizontally; everything stateful lives in Postgres, Redis or S3.
+
+## 2. Repository layout
+
+```
+Ecc-S4Hana-AI-tool/
+├── package.json              # npm workspaces + root scripts
+├── tsconfig.base.json        # shared strict TypeScript settings
+├── .env.example              # every variable, safe local defaults
+├── infra/                    # docker-compose (Postgres, Redis, MinIO as local S3), Dockerfiles
+├── backend/                  # NestJS on Fastify: API (src/main.ts) + worker (src/worker.ts)
+│   ├── src/config            # typed, validated environment config
+│   ├── src/common            # errors, filters, guards, request id, zod validation
+│   ├── src/database          # Drizzle client, schema, migrations, seed
+│   ├── src/health
+│   └── src/modules           # identity, organizations, projects, extracts, scans, catalogue,
+│                             # findings, objects, reports, ai, audit
+├── frontend/                 # Next.js App Router, CSS Modules + design tokens, Radix, TanStack Table
+├── packages/
+│   ├── contracts/            # zod schemas + TypeScript types shared by frontend and backend
+│   ├── rule-engine/          # pure: rule schema, loader, index, matchers, post-processing
+│   ├── abap-parser/          # abapGit ZIP → facts (wraps @abaplint/core)
+│   └── sap-dictionary/       # DD02L/DD03L readers (xlsx/csv), compact store, ECC↔S4 comparison
+├── catalogue/                # curated rules (YAML) + fixtures per rule + release metadata
+├── samples/                  # generator for the synthetic customer export (abapGit ZIP + extract.json)
+├── collector/                # ABAP collector program for customers (phase 6)
+├── docs/                     # CONTEXT.md, PLAN.md, extract specification
+├── prototype/                # clickable HTML prototype (reference, unchanged)
+├── ecc/  s4hana/             # reference dictionary spreadsheets (git-ignored)
+```
+
+## 3. Technology (versions checked 2026-12-24)
+
+| Area | Choice |
+|---|---|
+| Runtime | Node 24 LTS (nvm), npm 11 workspaces |
+| Language | TypeScript 6.0 (pinned: NestJS CLI requires ~6.0; TS 7's native compiler is not yet a safe base for decorator metadata) |
+| Backend | NestJS 12 with `@nestjs/platform-fastify` |
+| Validation / API contract | zod 4 schemas in `packages/contracts`, `nestjs-zod` for pipes and OpenAPI |
+| Database | PostgreSQL 17, Drizzle ORM + drizzle-kit migrations, `pg` driver; bulk writes with multi-row inserts / COPY |
+| Jobs | BullMQ 6 + Redis |
+| Storage | S3 via `@aws-sdk/client-s3`; MinIO in docker-compose for local development |
+| Auth | Built-in: argon2id password hashes, server-side sessions (random token in an HttpOnly, Secure, SameSite=Lax cookie; only its hash stored) |
+| Logging | `nestjs-pino`, JSON logs with request id |
+| Frontend | Next.js 16 App Router, React 19, CSS Modules + `tokens.css`, Radix primitives (`radix-ui`), TanStack Table 9 + TanStack Virtual |
+| ABAP parsing | `@abaplint/core` (MIT) |
+| AI | OpenAI API behind an `AiProvider` interface; opt-in per project |
+| Spreadsheets | `exceljs` streaming reader for dictionary imports |
+| Tests | Vitest, only for the rule engine, scoring, workflow state machine and parser fixtures |
+
+Package scope: `@migrax/*` (product name Migrax AI, taken from the earlier project folder name; easy to rename).
+
+## 4. Backend modules
+
+| Module | Responsibility |
+|---|---|
+| identity | users, password login/logout, sessions, current user |
+| organizations | organisations and memberships with roles: admin, lead, developer, viewer |
+| projects | conversion projects: source system, target release, scope |
+| extracts | upload to S3, ZIP safety checks, manifest, pre-checks |
+| scans | scan lifecycle, BullMQ flow (ingest → parse batches → analyse), progress |
+| catalogue | catalogue releases (curated rules + dictionary comparison), browse rules |
+| findings | findings per scan, decisions per project by fingerprint, status workflow, assignment, comments |
+| objects | custom objects, fields, references, dependency graph and impact queries |
+| reports | CSV / Excel / PDF exports as background jobs |
+| ai | explain / suggest fix through the provider, caching, cost limits |
+| audit | append-only log of decisions and status changes |
+
+Every tenant-owned row carries `organization_id`; every query is filtered by the caller's memberships.
+
+## 5. Data model (main tables)
+
+- `organizations`, `users`, `memberships(role)`, `sessions`
+- `projects(organization_id, name, source_release, target_release, settings)`
+- `extracts(project_id, s3_key, checksum, size, status, system_info, prechecks)`
+- `scans(project_id, extract_id, catalogue_release_id, status, progress, summary)`
+- `scan_objects(scan_id, type, name, package, source_key, source_hash, usage_runs, loc)`
+- `scan_fields(scan_id, object_id, field, rollname, domname, datatype, length, decimals)`
+- `scan_references(scan_id, from_object_id, target_kind, target_name, target_field, access, line)`
+- `scan_dependents(scan_id, object_id, direct, total)`
+- `findings(scan_id, fingerprint, rule_id, rule_version, object_id, certainty, severity, score, effort_hours, disposition, evidence)`
+- `finding_decisions(project_id, fingerprint, status, assignee_id, dismiss_reason, updated_by)`
+- `finding_comments`, `audit_log`
+- `catalogue_releases(version, rules_hash, dictionary_pair)`, `catalogue_rules(release_id, rule_id, body)`
+- `dictionary_releases(system, release)`, `dictionary_tables`, `dictionary_fields` (reference ECC / S4)
+- `ai_suggestions(finding fingerprint, source_hash, rule_version, kind, content, model, tokens)`
+
+Scan tables are write-once per scan; old scans are removed by retention.
+
+## 6. Rule engine
+
+**Separation:** detection rules (catalogue, data) vs product policies (status workflow, scoring weights, permissions: code in backend modules).
+
+**Flow:** facts → index lookup → matchers → raw hits → merge → certainty → score → effort → disposition → fingerprint.
+
+**Rule sources**
+1. Curated rules: one YAML file per rule in `catalogue/rules/<area>/`, validated by a zod schema at load. Fields: `id`, `version`, `title`, `area`, `source` (simplification item / SAP note), `releases`, `matcher {kind, params}`, `certainty`, `severity`, `effort`, `fix {template, params, explanation}`, `tests {positive, negative}`, `status`, `reviewed_by`, `reviewed_on`.
+2. Dictionary knowledge: generated by comparing the reference ECC and S/4 dictionaries (table not in target, field removed, data element / field length or type changed). Used by the `dictionary` matcher. Curated rules take precedence when both hit the same object and target.
+
+**Matcher kinds:** `table-reference`, `field-type`, `statement-pattern`, `structure`, `system`, `fallback`, `dictionary`, `custom` (TypeScript escape hatch registered by id).
+
+**Execution:** rules are indexed by trigger (table name, data element, statement kind); each object is evaluated only against rules whose triggers appear in its facts. Batches run in parallel workers.
+
+**Governance:** a rule is `active` only with at least one positive and one negative fixture; `npm run catalogue:test` runs every fixture; a catalogue release is immutable and every scan records the release it used.
+
+## 7. Phases
+
+Each phase ends runnable and is verified before the next starts. Status: ☐ not started, ◐ in progress, ☑ done.
+
+### Phase 0: Foundation ☑ (2026-12-24)
+- ☑ Workspaces, shared tsconfig (TypeScript 6.0, NodeNext), ESLint + Prettier, `.nvmrc`, `.env.example`
+- ☑ docker-compose: Postgres 17, Valkey 8 (Redis-compatible), SeaweedFS (local S3), with healthchecks and named volumes
+- ☑ Backend: NestJS 12 on Fastify 5, typed config, pino logs with request id, global error format, zod validation pipe, health endpoints, OpenAPI at `/api/docs` (development only), graceful shutdown
+- ☑ Database: Drizzle schema for organizations, users, memberships, sessions, projects, audit_log; first migration; idempotent seed
+- ☑ Auth: login, logout, current user, global session guard (deny by default), membership/role checks, Origin check on mutations, login rate limit in Redis
+- ☑ Projects API: list (keyset pagination), get, create (lead/admin, duplicate-name conflict, audit entry)
+- ☑ Frontend: Next.js 16, tokens from the prototype, login page, app shell, projects list with empty/loading/error states, New project dialog (Radix), `/api` proxy
+- ☑ README quick start; `npm run setup`, `dev`, `build`, `lint`, `typecheck`
+- Verified: 28 API checks (direct and through the web proxy), browser walk-through (login failure/success, dialog validation, duplicate name, Escape, 390 px layout, sign-out, 404), lint, type check, production builds.
+
+### Phase 1: Core engine ☑ (2026-12-24)
+- ☑ `packages/sap-dictionary`: streams DD02L/DD03L spreadsheets (or TSV/CSV) → gzipped store in `data/dictionary/<system>` (git-ignored); data element types derived from DD03L; ECC↔S4 comparison report with customer/generated filters. `npm run dictionary:import -- --system ecc --dir ecc`, `npm run dictionary:compare -- --source ecc --target s4hana`
+- ☑ `packages/abap-parser`: abapGit ZIP or folder → objects, fields, references, statement patterns, CDS sources (abaplint, per basis release)
+- ☑ `packages/rule-engine`: schema, loader, trigger index, matchers, dictionary-generated rules, merge, scoring, disposition, fingerprints
+- ☑ `catalogue/`: 22 curated rules, each with positive and negative fixtures
+- ☑ `samples/demo-export/`: 29-object abapGit export + `extract.json` mirroring the prototype; `npm run sample:zip` packs it
+- ☑ `packages/scanner` + CLI: `npm run scan:cli -- samples/demo-export` (folder or ZIP)
+- Verified: 54 tests (catalogue fixtures, dictionary reader/store/compare, demo export exact findings); real import of both reference systems (ECC 116,530 tables / 1.21 M fields in 14 s; S/4 154,762 / 1.78 M in 22 s); comparison spot-checked (MATNR CHAR 18→40, VBTYP CHAR 1→4, GLT0/FAGLFLEXT/COSP removed, ACDOCA/MATDOC/PRCD_ELEMENTS added).
+- Known limits: text replacements are a starting point (a VBUK join becomes a VBAK self-join; AI rewrite in phase 5); the two reference systems are different landscapes, so add-on fields (IS-Oil, /XLSO/) appear as "removed"; DD02L exports contain transparent tables only (no KONV/BSEG cluster tables).
+
+### Phase 2: Scan pipeline ☐
+- Upload (S3, size limit, checksum, ZIP safety), extracts, pre-checks
+- BullMQ flow and workers; bulk persistence of facts; dependency graph; findings stored; progress endpoint
+- Dictionary import into Postgres; catalogue release registration
+- Done when: uploading the sample ZIP through the API produces stored findings matching the CLI.
+
+### Phase 3: Frontend screens ☐
+- Projects, new-project wizard (type, upload, pre-checks, scope, scan progress)
+- Overview, findings list and board (server paging, filters, virtualised), finding detail (diff, field comparison, dependents), objects (data model, code & CDS), impact map
+- Done when: the prototype's demo path works against real data, including empty, loading and error states.
+
+### Phase 4: Workflow and verification ☐
+- Status workflow (state machine), assignment, bulk actions, comments, audit log
+- Re-scan comparison, decision carry-over, Verified status
+- Reports: CSV, Excel, PDF
+- Done when: scan → decide → re-scan with a fixed sample → findings show Verified; report downloads.
+
+### Phase 5: AI assist ☐
+- Explain finding / program, suggest fix, labelled "AI-suggested", opt-in per project, cached, rate and cost limited
+- Done when: suggestions appear for sample findings and pass the validation step.
+
+### Phase 6: Pilot readiness ☐
+- ABAP collector program (`extract.json`), extract specification, ATC result import, deployment package for a single-tenant hosted instance (option B), backups, retention
+- Done when: a real export from the SAP system runs end to end.
+
+## 8. Risks to watch
+
+- abaplint coverage of old ECC syntax (checked early in phase 1).
+- Dictionary comparison noise and gaps (see CONTEXT.md section 4).
+- Rule content quality: depends on the SAP expert review (`reviewed_by`).
+- Customer code confidentiality, especially when AI is enabled.
+- Licence for reusing SAP simplification content in the catalogue (open question).

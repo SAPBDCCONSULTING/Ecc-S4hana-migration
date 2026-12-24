@@ -1,0 +1,11 @@
+CLASS zcl_bc_utils DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    CLASS-METHODS today
+      RETURNING VALUE(rv_date) TYPE d.
+ENDCLASS.
+
+CLASS zcl_bc_utils IMPLEMENTATION.
+  METHOD today.
+    rv_date = sy-datum.
+  ENDMETHOD.
+ENDCLASS.

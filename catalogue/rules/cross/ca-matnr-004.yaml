@@ -1,0 +1,31 @@
+id: CA-MATNR-004
+version: 1
+title: Cuts the material number to 18 characters with offset/length access
+area: CA
+description: >-
+  Offset/length access such as lv_matnr+0(18) or lv_matnr(18) on a material number drops characters 19-40 of an
+  extended material number.
+source:
+  type: simplification-item
+  title: 'S4TWL - Material Number Field Length Extension (18 to 40 characters)'
+  note: '2267140'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: statement-pattern
+  params:
+    pattern: offset-length
+    lengths: ['18']
+    textPattern: 'MATNR|MATERIAL'
+certainty: confirmed
+severity: high
+effort: { baseHours: 1, perOccurrenceHours: 0.5 }
+fix:
+  summary: Remove the length restriction and use the full field (TYPE matnr); check output formatting with conversion exits.
+  template: remove-length
+  replacements: { '+0(18)': '', '(18)': '' }
+tests:
+  positive: [positive/zfx_cut18.prog.abap]
+  negative: [negative/zfx_cut10.prog.abap]
+reviewed_by: null
+reviewed_on: null

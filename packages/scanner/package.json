@@ -1,0 +1,19 @@
+{
+  "name": "@migrax/scanner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs one assessment: parse the export, attach reference dictionaries, evaluate the rule catalogue",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@migrax/abap-parser": "0.1.0",
+    "@migrax/rule-engine": "0.1.0",
+    "@migrax/sap-dictionary": "0.1.0"
+  }
+}

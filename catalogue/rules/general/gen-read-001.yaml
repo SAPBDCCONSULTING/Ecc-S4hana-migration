@@ -1,0 +1,26 @@
+id: GEN-READ-001
+version: 1
+title: Object source could not be exported or read
+area: GEN
+description: >-
+  The collector reported this object but its source is not in the export (for example encrypted or locked
+  third-party code), so it could not be analysed.
+source:
+  type: best-practice
+  title: 'Static analysis limits: code the scanner cannot fully resolve'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: fallback
+  params: { check: unreadable }
+certainty: potential
+severity: high
+effort: { baseHours: 2, perOccurrenceHours: 0 }
+fix:
+  summary: Ask the owner or vendor for an S/4HANA-compatible version, or obtain the source for analysis.
+  template: null
+tests:
+  positive: [positive/extract.json]
+  negative: [negative/zfx_clean.prog.abap]
+reviewed_by: null
+reviewed_on: null

@@ -1,0 +1,92 @@
+{
+  "format": "migrax-extract/1",
+  "generatedAt": "2026-12-20T09:00:00Z",
+  "rootPackage": "ZDEMO",
+  "system": {
+    "sid": "DEV",
+    "release": "SAP ECC 6.0 EHP8",
+    "basisRelease": "750",
+    "unicode": true,
+    "database": "ORACLE"
+  },
+  "usage": {
+    "PROG:ZMM_GR_ADJUST": {
+      "runs": 412,
+      "lastRun": "2026-12-18"
+    },
+    "PROG:ZMM_STOCK_REPORT": {
+      "runs": 5230,
+      "lastRun": "2026-12-19"
+    },
+    "PROG:ZMM_LAST_PRICE": {
+      "runs": 960,
+      "lastRun": "2026-12-19"
+    },
+    "PROG:ZSD_PRICE_CHECK": {
+      "runs": 3180,
+      "lastRun": "2026-12-19"
+    },
+    "PROG:ZSD_OPEN_ORDERS": {
+      "runs": 8740,
+      "lastRun": "2026-12-19"
+    },
+    "PROG:ZSD_DELIVERY_STATUS": {
+      "runs": 1460,
+      "lastRun": "2026-12-19"
+    },
+    "PROG:ZSD_OLD_REBATE": {
+      "runs": 0
+    },
+    "PROG:ZFI_CUST_UPLOAD": {
+      "runs": 88,
+      "lastRun": "2026-11-30"
+    },
+    "PROG:ZFI_CREDIT_CHECK": {
+      "runs": 2210,
+      "lastRun": "2026-12-19"
+    },
+    "PROG:ZFI_GL_BALANCE": {
+      "runs": 640,
+      "lastRun": "2026-12-17"
+    },
+    "PROG:ZBC_GENERIC_EXTRACT": {
+      "runs": 275,
+      "lastRun": "2026-12-12"
+    },
+    "FUGR:ZSD_PRICING": {
+      "runs": 6400,
+      "lastRun": "2026-12-19"
+    },
+    "FUGR:ZMM_CONVERT": {
+      "runs": 12900,
+      "lastRun": "2026-12-19"
+    },
+    "CLAS:ZCL_MM_MATERIAL_API": {
+      "runs": 9100,
+      "lastRun": "2026-12-19"
+    },
+    "CLAS:ZCL_SD_ORDER_SERVICE": {
+      "runs": 7300,
+      "lastRun": "2026-12-19"
+    },
+    "CLAS:ZCL_BC_UTILS": {
+      "runs": 15000,
+      "lastRun": "2026-12-19"
+    },
+    "PROG:ZFI_COST_REPORT": {
+      "runs": 320,
+      "lastRun": "2026-12-16"
+    },
+    "PROG:ZPP_VENDOR_PROTECTED": {
+      "runs": 130,
+      "lastRun": "2026-12-15"
+    }
+  },
+  "unreadableObjects": [
+    {
+      "type": "PROG",
+      "name": "ZPP_VENDOR_PROTECTED",
+      "package": "ZPP"
+    }
+  ]
+}

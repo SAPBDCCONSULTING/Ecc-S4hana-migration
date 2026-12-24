@@ -1,0 +1,136 @@
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px var(--space-3);
+  background: var(--color-sidebar);
+  color: var(--color-sidebar-text);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 var(--space-2);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+.logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #5b8cff, var(--color-accent) 60%, #7b4ff0);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-sidebar-text);
+  font-weight: 500;
+  transition: background var(--duration) var(--ease);
+}
+
+.navLink:hover {
+  background: var(--color-sidebar-hover);
+  text-decoration: none;
+}
+
+.active,
+.active:hover {
+  background: var(--color-accent);
+  color: #fff;
+}
+
+.account {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2) 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.who strong {
+  color: #fff;
+  font-size: var(--text-sm);
+}
+
+.signOut {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-sidebar-text);
+  text-decoration: underline;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.main {
+  min-width: 0;
+  padding: var(--space-5) var(--space-6) var(--space-7);
+}
+
+@media (max-width: 860px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .nav {
+    flex-direction: row;
+  }
+
+  .account {
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .who {
+    display: none;
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
+}

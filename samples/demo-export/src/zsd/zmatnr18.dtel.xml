@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_DTEL" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <DD04V><ROLLNAME>ZMATNR18</ROLLNAME><DDLANGUAGE>E</DDLANGUAGE><DATATYPE>CHAR</DATATYPE><LENG>000018</LENG><DDTEXT>Material number (18)</DDTEXT></DD04V>
+  </asx:values>
+ </asx:abap>
+</abapGit>

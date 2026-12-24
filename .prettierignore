@@ -1,0 +1,16 @@
+node_modules
+dist
+.next
+coverage
+prototype
+samples/demo-export
+catalogue/fixtures
+data
+ecc
+s4hana
+backend/drizzle
+package-lock.json
+*.md
+.claude
+.git
+frontend/next-env.d.ts

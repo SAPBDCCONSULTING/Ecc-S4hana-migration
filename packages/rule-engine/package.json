@@ -1,0 +1,18 @@
+{
+  "name": "@migrax/rule-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure rule engine: facts + catalogue in, findings out",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

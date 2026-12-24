@@ -1,0 +1,28 @@
+id: SD-VBUK-002
+version: 1
+title: Customer append on the removed SD status tables VBUK / VBUP
+area: SD
+description: >-
+  Customer fields appended to VBUK or VBUP have no table to live in after the conversion. They must be moved to
+  appends on the document tables (VBAK/VBAP, LIKP/LIPS, VBRK/VBRP) before or during the conversion, together
+  with the code that fills them.
+source:
+  type: simplification-item
+  title: 'S4TWL - SD Simplified Data Models (status tables VBUK/VBUP removed, fields moved to document tables)'
+  note: '2267306'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: structure
+  params: { appendOn: [VBUK, VBUP] }
+certainty: confirmed
+severity: high
+effort: { baseHours: 6, perOccurrenceHours: 0 }
+fix:
+  summary: Create the same fields as appends on VBAK/VBAP (or the matching delivery/billing tables) and move the logic that fills them.
+  template: null
+tests:
+  positive: [positive/zavbuk_ext.tabl.xml]
+  negative: [negative/zavbak_ext.tabl.xml]
+reviewed_by: null
+reviewed_on: null

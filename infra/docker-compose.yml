@@ -1,0 +1,53 @@
+# Local development dependencies. Host ports are unusual on purpose, to avoid clashing with
+# locally installed Postgres/Redis.
+name: migrax
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: migrax
+      POSTGRES_PASSWORD: migrax
+      POSTGRES_DB: migrax
+    ports:
+      - '55432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U migrax -d migrax']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Valkey: BSD-licensed, Redis-protocol compatible; BullMQ supports it. Swap for redis:8-alpine if preferred.
+  redis:
+    image: valkey/valkey:8-alpine
+    command: ['valkey-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '56379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # SeaweedFS with its S3 gateway: local stand-in for AWS S3 (Apache-2.0).
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: ['server', '-s3', '-dir=/data', '-ip.bind=0.0.0.0']
+    ports:
+      - '58333:8333'
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8333/status || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  redis-data:
+  s3-data:

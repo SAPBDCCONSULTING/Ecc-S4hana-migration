@@ -1,0 +1,3 @@
+REPORT zfx_konv.
+DATA lt_cond TYPE STANDARD TABLE OF konv.
+SELECT * FROM konv INTO TABLE lt_cond WHERE knumv = '0000000001'.

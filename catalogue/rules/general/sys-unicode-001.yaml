@@ -1,0 +1,26 @@
+id: SYS-UNICODE-001
+version: 1
+title: Source system is not Unicode
+area: SYS
+description: >-
+  SAP S/4HANA runs only on Unicode systems. A non-Unicode ECC system must be converted to Unicode before (or as
+  part of) the S/4HANA conversion, and custom code must pass the Unicode checks.
+source:
+  type: best-practice
+  title: 'SAP S/4HANA system requirements: Unicode'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: system
+  params: { check: non-unicode }
+certainty: confirmed
+severity: critical
+effort: { baseHours: 0, perOccurrenceHours: 0 }
+fix:
+  summary: Plan a Unicode conversion and run the Unicode syntax checks on custom code first.
+  template: null
+tests:
+  positive: [positive/extract.json]
+  negative: [negative/extract.json]
+reviewed_by: null
+reviewed_on: null

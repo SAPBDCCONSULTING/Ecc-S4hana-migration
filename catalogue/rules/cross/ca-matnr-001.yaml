@@ -1,0 +1,34 @@
+id: CA-MATNR-001
+version: 1
+title: Custom table stores the material number with the old 18-character length
+area: CA
+description: >-
+  S/4HANA allows material numbers up to 40 characters. A custom table field that holds a material number but is
+  typed as CHAR 18 (directly or through a customer data element of length 18) cannot store longer numbers.
+  Fields typed with SAP's data element MATNR extend automatically.
+source:
+  type: simplification-item
+  title: 'S4TWL - Material Number Field Length Extension (18 to 40 characters)'
+  note: '2267140'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: field-type
+  params:
+    target: table-field
+    namePattern: 'MATNR|MATERIAL|^MAT_|_MAT$'
+    sapDataElements: [MATNR]
+    oldLength: 18
+    datatypes: [CHAR]
+certainty: confirmed
+severity: medium
+effort: { baseHours: 2, perOccurrenceHours: 0.5 }
+fix:
+  summary: Type the field with SAP data element MATNR; adjust the table (and its data) with the database utility.
+  template: retype-field
+  replacements: {}
+tests:
+  positive: [positive/zfx_mat_char18.tabl.xml, positive/custom-dtel]
+  negative: [negative/zfx_mat_sapde.tabl.xml]
+reviewed_by: null
+reviewed_on: null

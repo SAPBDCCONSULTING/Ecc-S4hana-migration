@@ -1,0 +1,26 @@
+id: GEN-DYN-001
+version: 1
+title: Table name decided at runtime (dynamic SQL)
+area: GEN
+description: >-
+  The table is chosen while the program runs, so the scanner cannot tell which table is accessed. If it can be
+  one of the changed SAP tables, the statement needs the same adaptation.
+source:
+  type: best-practice
+  title: 'Static analysis limits: code the scanner cannot fully resolve'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: statement-pattern
+  params: { pattern: dynamic-table }
+certainty: potential
+severity: medium
+effort: { baseHours: 2, perOccurrenceHours: 1 }
+fix:
+  summary: Find the possible table names (variables, customizing, callers) and check each against the change list.
+  template: null
+tests:
+  positive: [positive/zfx_dyn.prog.abap]
+  negative: [negative/zfx_static.prog.abap]
+reviewed_by: null
+reviewed_on: null
