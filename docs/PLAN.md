@@ -145,22 +145,24 @@ Each phase ends runnable and is verified before the next starts. Status: ☐ not
 - ☑ `packages/sap-dictionary`: streams DD02L/DD03L spreadsheets (or TSV/CSV) → gzipped store in `data/dictionary/<system>` (git-ignored); data element types derived from DD03L; ECC↔S4 comparison report with customer/generated filters. `npm run dictionary:import -- --system ecc --dir ecc`, `npm run dictionary:compare -- --source ecc --target s4hana`
 - ☑ `packages/abap-parser`: abapGit ZIP or folder → objects, fields, references, statement patterns, CDS sources (abaplint, per basis release)
 - ☑ `packages/rule-engine`: schema, loader, trigger index, matchers, dictionary-generated rules, merge, scoring, disposition, fingerprints
-- ☑ `catalogue/`: 22 curated rules, each with positive and negative fixtures
+- ☑ `catalogue/`: 22 curated rules, each with positive and negative fixtures (34 since phase 2: 12 web-researched rules added)
 - ☑ `samples/demo-export/`: 29-object abapGit export + `extract.json` mirroring the prototype; `npm run sample:zip` packs it
 - ☑ `packages/scanner` + CLI: `npm run scan:cli -- samples/demo-export` (folder or ZIP)
 - Verified: 54 tests (catalogue fixtures, dictionary reader/store/compare, demo export exact findings); real import of both reference systems (ECC 116,530 tables / 1.21 M fields in 14 s; S/4 154,762 / 1.78 M in 22 s); comparison spot-checked (MATNR CHAR 18→40, VBTYP CHAR 1→4, GLT0/FAGLFLEXT/COSP removed, ACDOCA/MATDOC/PRCD_ELEMENTS added).
 - Known limits: text replacements are a starting point (a VBUK join becomes a VBAK self-join; AI rewrite in phase 5); the two reference systems are different landscapes, so add-on fields (IS-Oil, /XLSO/) appear as "removed"; DD02L exports contain transparent tables only (no KONV/BSEG cluster tables).
 
-### Phase 2: Scan pipeline ☐
-- Upload (S3, size limit, checksum, ZIP safety), extracts, pre-checks
-- BullMQ flow and workers; bulk persistence of facts; dependency graph; findings stored; progress endpoint
-- Dictionary import into Postgres; catalogue release registration
-- Done when: uploading the sample ZIP through the API produces stored findings matching the CLI.
+### Phase 2: Scan pipeline ☑ (2026-12-24)
+- ☑ Upload streamed to S3 with ZIP signature, size limit and SHA-256 checks; optional `extract.json` validated; Content-Length precheck for an instant 413; stored files removed when a request fails
+- ☑ BullMQ queue (job id = scan id), separate worker process, analysis in a worker thread (time limit, heap limit, cancel), retries with backoff, reconciler for lost jobs, heartbeat; one active scan per project (partial unique index)
+- ☑ Results saved in one transaction (findings, objects with fields and dependencies, prechecks, warnings); catalogue release registered per scan; dictionaries read from files (decided, see CLAUDE.md)
+- ☑ API: upload limits, create/list/get/cancel scans, findings list (filters, keyset pages, total on first page), facets, finding detail, objects list and detail; audit entries
+- Verified: 50 API checks plus edge runs (cancel queued/running, worker killed mid-scan, timeout, Redis down during upload, foreign org, viewer role, size limits, corrupt and path-traversal ZIPs, parallel uploads).
 
-### Phase 3: Frontend screens ☐
-- Projects, new-project wizard (type, upload, pre-checks, scope, scan progress)
-- Overview, findings list and board (server paging, filters, virtualised), finding detail (diff, field comparison, dependents), objects (data model, code & CDS), impact map
-- Done when: the prototype's demo path works against real data, including empty, loading and error states.
+### Phase 3: Frontend screens ◐
+- ☑ Project page with drag-and-drop upload (type/size checks, progress, cancel) and scan list; scan page with live progress and cancel, failure and cancelled states, overview (tiles, retire callout, fix-first list, severity and action bars), findings table (filters in the URL, debounced search, facet counts, sort, show more), scan details
+- ☑ Objects tab, finding detail (current vs suggested code, replacements, impact, source), object detail (fields, uses/used by, findings); loading skeletons; not-found for unknown, foreign and malformed ids
+- ☐ Not yet: new-project wizard with pre-checks and scope, findings board view, impact map, list virtualisation beyond "show more", ECC/S4 field comparison on the finding page
+- Verified in headless Chrome: 48-step walk-through (upload → progress → overview → filters → details → objects, bad file type, corrupt export, 16.8 MB upload, cancel, active-scan lock, viewer, foreign/malformed ids, 375 px width, console errors).
 
 ### Phase 4: Workflow and verification ☐
 - Status workflow (state machine), assignment, bulk actions, comments, audit log

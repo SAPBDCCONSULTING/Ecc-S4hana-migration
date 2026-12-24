@@ -11,8 +11,11 @@ Prerequisites: Node 24 (`nvm use` reads `.nvmrc`), Docker Desktop running.
 ```bash
 npm install
 npm run setup     # creates .env, starts Postgres/Valkey/S3 containers, builds packages, migrates, seeds
-npm run dev       # API on :4000, web on :3000, packages rebuilt on change
+npm run dev       # API on :4000, scan worker, web on :3000, packages rebuilt on change
 ```
+
+Then open a project, upload an abapGit export ZIP (try `npm run sample:zip`, then
+`samples/out/demo-export.zip`) and follow the scan to its findings.
 
 - Web app: http://localhost:3000 (sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`;
   defaults `admin@example.com` / `ChangeMe-Local-123`, local only)
@@ -24,7 +27,7 @@ npm run dev       # API on :4000, web on :3000, packages rebuilt on change
 | Folder | What it is |
 |---|---|
 | `frontend/` | Next.js App Router UI (CSS Modules + design tokens, Radix, TanStack Table) |
-| `backend/` | NestJS on Fastify: REST API under `/api/v1`, Drizzle schema and migrations, workers (from phase 2) |
+| `backend/` | NestJS on Fastify: REST API under `/api/v1` (`dist/main.js`), scan worker (`dist/worker.js`), Drizzle schema and migrations |
 | `packages/contracts/` | zod schemas and types shared by frontend and backend |
 | `packages/rule-engine/` | Pure rule engine: facts + catalogue in, findings out |
 | `packages/abap-parser/` | abapGit export (ZIP or folder) → facts |
@@ -52,6 +55,7 @@ npm run dev       # API on :4000, web on :3000, packages rebuilt on change
 | Compare two imported dictionaries | `npm run dictionary:compare -- --source ecc --target s4hana` |
 | Scan an export (folder or ZIP) | `npm run scan:cli -- samples/demo-export --release 2023` |
 | Pack the demo export as a ZIP | `npm run sample:zip` |
+| Run only the API or only the worker (after `npm run build -w backend`) | `npm run start -w backend` / `npm run start:worker -w backend` |
 
 Migrations are a separate step and never run on application start.
 
@@ -60,6 +64,21 @@ Migrations are a separate step and never run on application start.
 Every variable is listed with a comment in [.env.example](.env.example). The backend validates them at start-up
 and exits with a readable message when one is missing or invalid. In production set `COOKIE_SECURE=true` (the
 API refuses to start otherwise), use real S3, and keep secrets in the platform's secret store.
+
+## How a scan runs
+
+1. The browser uploads the export (and optional `extract.json`) to `POST /api/v1/projects/:id/scans`. The API
+   streams it to S3 while checking the ZIP signature, size (`UPLOAD_MAX_MB`, `EXTRACT_MAX_MB`) and SHA-256, then
+   answers `202` with the scan. One scan can be active per project.
+2. A BullMQ job (id = scan id) is picked up by the worker, which runs the analysis in a worker thread with a time
+   limit (`SCAN_TIMEOUT_MINUTES`) and a memory limit (`SCAN_MAX_HEAP_MB`), and saves findings and objects in one
+   transaction. Cancelling, retries after a crash and a reconciler for lost jobs are built in.
+3. Reference dictionaries (`DICTIONARY_DIR`, see `dictionary:import`) are optional: without them the dictionary
+   comparison rules are skipped and the scan says so.
+
+Uploads go through a streaming route handler in the web app (`frontend/src/app/api/v1/projects/[projectId]/scans`),
+because the generic `/api` rewrite buffers request bodies and cuts them at 10 MB. A reverse proxy in front of
+production can route `/api` straight to the API instead.
 
 ## Security notes
 
