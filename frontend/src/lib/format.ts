@@ -13,6 +13,8 @@ const numberFmt = new Intl.NumberFormat('en-GB');
 export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
 export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
 export const formatNumber = (n: number) => numberFmt.format(n);
+/** The source release as the export states it ("SAP ECC 6.0 EHP8" or just "6.0"), with "ECC" added only when missing. */
+export const eccRelease = (release: string) => (/\bECC\b/i.test(release) ? release : `ECC ${release}`);
 export const formatHours = (h: number) => `${numberFmt.format(Math.round(h * 10) / 10)} h`;
 
 export function formatBytes(bytes: number): string {

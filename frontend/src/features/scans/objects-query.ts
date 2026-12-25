@@ -1,4 +1,3 @@
-import { OBJECT_TYPE_LABEL } from '@/lib/format';
 import type { SearchParams } from './findings-query';
 
 export interface ObjectFilters {
@@ -9,13 +8,13 @@ export interface ObjectFilters {
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
 
-/** Reads filters from the URL, dropping values the API would reject. */
-export function parseObjectFilters(sp: SearchParams): ObjectFilters {
+/** Reads filters from the URL, dropping values the API would reject and types the page does not list. */
+export function parseObjectFilters(sp: SearchParams, types: readonly string[]): ObjectFilters {
   const type = first(sp.type)?.toUpperCase();
   const affected = first(sp.affected);
   return {
     q: first(sp.q)?.slice(0, 100),
-    type: type && type in OBJECT_TYPE_LABEL ? type : undefined,
+    type: type && types.includes(type) ? type : undefined,
     affected: affected === 'true' || affected === 'false' ? affected : undefined,
   };
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FINDING_STATUSES, personSchema, workflowSchema } from './workflow';
-import { scanScopeSchema } from './scope';
+import { SCOPE_GROUPS, scanScopeSchema } from './scope';
 
 /** Values match the rule engine (`@migrax/rule-engine`); kept here so the frontend does not depend on the engine. */
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
@@ -270,6 +270,8 @@ export const scanObjectDetailSchema = scanObjectSchema.extend({
 export type ScanObjectDetail = z.infer<typeof scanObjectDetailSchema>;
 
 export const listObjectsQuerySchema = z.object({
+  /** Object groups, comma-separated: "dictionary" for the data model, "code,cds" for code and CDS views. */
+  group: csv(SCOPE_GROUPS).optional(),
   type: z.string().trim().min(1).max(10).optional(),
   package: z.string().trim().min(1).max(60).optional(),
   q: z.string().trim().min(1).max(100).optional(),

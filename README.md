@@ -106,6 +106,18 @@ production can route `/api` straight to the API instead.
   spreadsheet would read as a formula are prefixed with an apostrophe. The printable report page
   (`/scans/:id/report`) is for "Save as PDF" in the browser.
 
+## Project settings
+
+- `/projects/:id/settings`: name, description, target release and the default scope for the next scan
+  (`PATCH /api/v1/projects/:id`, project leads and admins). A new target release applies to later scans only.
+- People with access are listed read-only (`GET /api/v1/projects/:id/members`): access is per organisation,
+  and users are still created with the seed script.
+- Deleting a project (`DELETE /api/v1/projects/:id`, admins only, the name must be typed to confirm) removes
+  its scans, findings, decisions and uploaded files. It is refused with `409 PROJECT_BUSY` while a scan is
+  queued or running or an upload is being checked. Files are removed after the database commit; a file that
+  cannot be removed is logged (`Project deleted, but some files could not be removed`). The audit log keeps a
+  `project.deleted` entry.
+
 ## Security notes
 
 - Sessions: random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production); only its SHA-256

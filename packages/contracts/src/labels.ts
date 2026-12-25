@@ -1,3 +1,4 @@
+import type { Role } from './identity';
 import type { Certainty, Disposition, Severity } from './scans';
 import type { FindingStatus } from './workflow';
 
@@ -48,4 +49,10 @@ export const OBJECT_TYPE_LABEL: Record<string, string> = {
   ENHO: 'Enhancement',
   TRAN: 'Transaction',
   OTHER: 'Other',
+};
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: 'Admin',
+  lead: 'Project lead',
+  developer: 'Developer',
+  viewer: 'Viewer',
 };

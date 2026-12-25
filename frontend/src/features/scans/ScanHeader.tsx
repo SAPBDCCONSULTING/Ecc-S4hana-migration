@@ -1,12 +1,25 @@
 import type { Project, Scan } from '@migrax/contracts';
+import Link from 'next/link';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
-import { TabNav } from '@/components/layout/TabNav';
-import { formatBytes, formatDateTime, formatDuration } from '@/lib/format';
+import { apiGetOptional } from '@/lib/api-server';
+import { eccRelease, formatBytes, formatDateTime, formatDuration } from '@/lib/format';
 import { ScanStatusBadge } from './ScanStatusBadge';
 import styles from './ScanHeader.module.css';
 
-/** Breadcrumbs, title and (for finished scans) the Findings / Objects tabs shared by every scan page. */
-export function ScanHeader({ project, scan, current }: { project: Project; scan: Scan; current?: string }) {
+/** Breadcrumbs, title and facts shared by every scan page. The sections are in the sidebar. */
+export async function ScanHeader({
+  project,
+  scan,
+  current,
+}: {
+  project: Project;
+  scan: Scan;
+  current?: string;
+}) {
+  // Same request as the sidebar's scan picker, so it is fetched once.
+  const recent = await apiGetOptional<{ items: Scan[] }>(`/projects/${project.id}/scans?limit=20`);
+  const latest = recent?.items.find((s) => s.status === 'succeeded');
+  const newer = scan.status === 'succeeded' && latest && latest.number > scan.number ? latest : null;
   return (
     <>
       <Breadcrumbs
@@ -21,6 +34,11 @@ export function ScanHeader({ project, scan, current }: { project: Project; scan:
         <div className={styles.titleRow}>
           <h1>Scan #{scan.number}</h1>
           <ScanStatusBadge status={scan.status} />
+          {newer && (
+            <p className={styles.older}>
+              Older scan. <Link href={`/scans/${newer.id}`}>Latest results: scan #{newer.number}</Link>
+            </p>
+          )}
         </div>
         <dl className={styles.meta}>
           <div>
@@ -34,7 +52,7 @@ export function ScanHeader({ project, scan, current }: { project: Project; scan:
               <dt>System</dt>
               <dd>
                 {scan.system.sid}
-                {scan.system.release ? ` · ECC ${scan.system.release}` : ''}
+                {scan.system.release ? ` · ${eccRelease(scan.system.release)}` : ''}
               </dd>
             </div>
           )}
@@ -57,17 +75,6 @@ export function ScanHeader({ project, scan, current }: { project: Project; scan:
           )}
         </dl>
       </header>
-      {scan.status === 'succeeded' && (
-        <TabNav
-          label="Scan results"
-          tabs={[
-            { href: `/scans/${scan.id}`, label: 'Findings' },
-            { href: `/scans/${scan.id}/objects`, label: 'Objects' },
-            { href: `/scans/${scan.id}/changes`, label: 'Changes' },
-            { href: `/scans/${scan.id}/impact`, label: 'Impact map' },
-          ]}
-        />
-      )}
     </>
   );
 }

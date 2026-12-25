@@ -17,6 +17,7 @@ import { scopeText } from '@/features/setup/ScopeSummary';
 import { STATUS_SHORT } from '@/features/workflow/status';
 import { apiGet } from '@/lib/api-server';
 import {
+  eccRelease,
   formatDate,
   formatDateTime,
   formatHours,
@@ -107,7 +108,7 @@ export default async function ScanReportPage({ params }: Props) {
                 <dt>System</dt>
                 <dd>
                   {scan.system.sid}
-                  {scan.system.release ? `, ECC ${scan.system.release}` : ''}
+                  {scan.system.release ? `, ${eccRelease(scan.system.release)}` : ''}
                   {scan.system.database ? `, ${scan.system.database}` : ''}
                 </dd>
               </div>

@@ -17,14 +17,9 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { apiSend } from '@/lib/api-client';
 import { ApiRequestError } from '@/lib/api-error';
 import { formatNumber } from '@/lib/format';
+import { GROUP_LABEL } from './scope-labels';
 import setup from './Setup.module.css';
 import styles from './ScopePicker.module.css';
-
-const GROUP_LABEL: Record<ScopeGroup, { title: string; text: string }> = {
-  dictionary: { title: 'Tables and dictionary', text: 'Custom tables, data elements, domains, views' },
-  code: { title: 'ABAP code', text: 'Programs, classes, function groups, enhancements' },
-  cds: { title: 'CDS views', text: 'Definitions and the tables they read' },
-};
 
 /** Long package lists are filtered; only this many matches are drawn at once. */
 const MAX_SHOWN = 200;

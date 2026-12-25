@@ -55,7 +55,10 @@ export function Board({
             {more > 0 && (
               <Link
                 className={styles.more}
-                href={viewHref(`/scans/${scanId}`, 'list', { ...filters, status: [...col.statuses] })}
+                href={viewHref(`/scans/${scanId}/findings`, 'list', {
+                  ...filters,
+                  status: [...col.statuses],
+                })}
               >
                 Show all {formatNumber(total)} in the list
               </Link>

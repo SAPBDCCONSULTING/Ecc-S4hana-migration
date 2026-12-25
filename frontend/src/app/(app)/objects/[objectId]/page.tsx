@@ -2,6 +2,7 @@ import type { Project, Scan, ScanObjectDetail } from '@migrax/contracts';
 import type { Metadata } from 'next';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { ObjectDetail } from '@/features/objects/ObjectDetail';
+import { OBJECT_SECTIONS, sectionOfType } from '@/features/scans/object-sections';
 import { apiGet } from '@/lib/api-server';
 import { uuidOrNotFound } from '@/lib/ids';
 import { OBJECT_TYPE_LABEL } from '@/lib/format';
@@ -18,6 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ObjectPage({ params }: Props) {
   const objectId = uuidOrNotFound((await params).objectId);
   const object = await apiGet<ScanObjectDetail>(`/scan-objects/${objectId}`);
+  const section = sectionOfType(object.type);
   const scan = await apiGet<Scan>(`/scans/${object.scanId}`);
   const project = await apiGet<Project>(`/projects/${scan.projectId}`);
 
@@ -28,7 +30,7 @@ export default async function ObjectPage({ params }: Props) {
           { label: 'Projects', href: '/projects' },
           { label: project.name, href: `/projects/${project.id}` },
           { label: `Scan #${scan.number}`, href: `/scans/${scan.id}` },
-          { label: 'Objects', href: `/scans/${scan.id}/objects` },
+          { label: OBJECT_SECTIONS[section].title, href: `/scans/${scan.id}/${section}` },
           { label: object.name },
         ]}
       />

@@ -1,16 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  Changes,
-  ChangesQuery,
-  Finding,
-  FindingFacets,
-  FindingPage,
-  Impact,
-  ImpactNode,
-  ListFindingsQuery,
-  ListObjectsQuery,
-  ObjectPage,
-  ScanObjectDetail,
+import {
+  type Changes,
+  type ChangesQuery,
+  FINDING_STATUSES,
+  type Finding,
+  type FindingFacets,
+  type FindingPage,
+  type FindingStatus,
+  type StatusCounts,
+  typesInGroups,
+  type Impact,
+  type ImpactNode,
+  type ListFindingsQuery,
+  type ListObjectsQuery,
+  type ObjectPage,
+  type ScanObjectDetail,
 } from '@migrax/contracts';
 import {
   and,
@@ -212,6 +216,24 @@ export class FindingsService {
     return facets;
   }
 
+  /** Status counts only: cheaper than the facets, for the sidebar and the overview on every page view. */
+  async statusCounts(userId: string, scanId: string): Promise<StatusCounts> {
+    const scan = await this.access.scan(userId, scanId);
+    const result = await this.db.execute<{ status: FindingStatus; count: string }>(sql`
+      select coalesce(d.status, 'open'::finding_status) as status, count(*) as count
+      from findings f
+      left join finding_decisions d on d.project_id = ${scan.projectId} and d.fingerprint = f.fingerprint
+      where f.scan_id = ${scanId} and f.certainty <> 'none'
+      group by 1`);
+    const byStatus = Object.fromEntries(FINDING_STATUSES.map((s) => [s, 0])) as Record<FindingStatus, number>;
+    let actionable = 0;
+    for (const r of result.rows) {
+      byStatus[r.status] = Number(r.count);
+      actionable += Number(r.count);
+    }
+    return { actionable, byStatus };
+  }
+
   async get(userId: string, findingId: string): Promise<Finding> {
     const [row] = await this.db.select().from(findings).where(eq(findings.id, findingId)).limit(1);
     if (!row) throw Errors.notFound('Finding');
@@ -366,6 +388,7 @@ export class FindingsService {
   async listObjects(userId: string, scanId: string, query: ListObjectsQuery): Promise<ObjectPage> {
     await this.access.scan(userId, scanId);
     const where: SQL[] = [eq(scanObjects.scanId, scanId)];
+    if (query.group?.length) where.push(inArray(scanObjects.type, typesInGroups(query.group)));
     if (query.type) where.push(eq(scanObjects.type, query.type.toUpperCase()));
     if (query.package) where.push(eq(scanObjects.package, query.package.toUpperCase()));
     if (query.q) where.push(ilike(scanObjects.name, `%${escapeLike(query.q)}%`));

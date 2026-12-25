@@ -1,26 +1,15 @@
-import {
-  type Assignee,
-  BOARD_COLUMNS,
-  type Changes,
-  type CurrentUser,
-  type FindingFacets,
-  type FindingPage,
-  type Project,
-  type Scan,
-  type ScanSummary,
+import type {
+  Changes,
+  CurrentUser,
+  FindingPage,
+  Project,
+  Scan,
+  ScanSummary,
+  StatusCounts,
 } from '@migrax/contracts';
 import type { Metadata } from 'next';
 import { Alert } from '@/components/ui/Alert';
 import { ButtonLink } from '@/components/ui/Button';
-import { FindingsExplorer } from '@/features/scans/FindingsExplorer';
-import {
-  findingFiltersToParams,
-  hasActiveFilters,
-  parseFindingFilters,
-  parseView,
-  type SearchParams,
-} from '@/features/scans/findings-query';
-import { Board } from '@/features/workflow/Board';
 import { canRunScans, roleIn } from '@/features/scans/scan-access';
 import { ScanHeader } from '@/features/scans/ScanHeader';
 import { ScanDetails, ScanOverview } from '@/features/scans/ScanOverview';
@@ -29,7 +18,7 @@ import { apiGet } from '@/lib/api-server';
 import { uuidOrNotFound } from '@/lib/ids';
 import styles from './page.module.css';
 
-type Props = { params: Promise<{ scanId: string }>; searchParams: Promise<SearchParams> };
+type Props = { params: Promise<{ scanId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const scanId = uuidOrNotFound((await params).scanId);
@@ -45,7 +34,7 @@ const FAILURE_HINT: Record<string, string> = {
   SCAN_INTERRUPTED: 'Nothing is lost: start the scan again from the same upload.',
 };
 
-export default async function ScanPage({ params, searchParams }: Props) {
+export default async function ScanPage({ params }: Props) {
   const scanId = uuidOrNotFound((await params).scanId);
   const scan = await apiGet<Scan>(`/scans/${scanId}`);
   const [project, user] = await Promise.all([
@@ -101,29 +90,10 @@ export default async function ScanPage({ params, searchParams }: Props) {
     );
   }
 
-  const sp = await searchParams;
-  const filters = parseFindingFilters(sp);
-  const view = parseView(sp);
-  const qs = findingFiltersToParams(filters);
-  qs.set('limit', '50');
-  const filtered = hasActiveFilters(filters) || filters.sort !== 'score';
-  // The board's columns are statuses, so it ignores a status filter and asks once per column.
-  const boardQuery = (statuses: readonly string[]) => {
-    const q = findingFiltersToParams({ ...filters, status: [...statuses] });
-    q.set('limit', '20');
-    return apiGet<FindingPage>(`/scans/${scan.id}/findings?${q}`);
-  };
-  const [page, facets, top, changes, assignees, columns] = await Promise.all([
-    view === 'list' ? apiGet<FindingPage>(`/scans/${scan.id}/findings?${qs}`) : null,
-    apiGet<FindingFacets>(
-      `/scans/${scan.id}/findings/facets${filters.includeInfo ? '?includeInfo=true' : ''}`,
-    ),
-    filtered || view === 'board' ? apiGet<FindingPage>(`/scans/${scan.id}/findings?limit=5`) : null,
+  const [top, counts, changes] = await Promise.all([
+    apiGet<FindingPage>(`/scans/${scan.id}/findings?limit=5`),
+    apiGet<StatusCounts>(`/scans/${scan.id}/status-counts`),
     apiGet<Changes>(`/scans/${scan.id}/changes?kind=resolved&limit=1`),
-    canRun ? apiGet<{ items: Assignee[] }>(`/projects/${project.id}/assignees`) : null,
-    view === 'board'
-      ? Promise.all(BOARD_COLUMNS.map(async (c) => ({ ...c, page: await boardQuery(c.statuses) })))
-      : null,
   ]);
 
   return (
@@ -132,26 +102,10 @@ export default async function ScanPage({ params, searchParams }: Props) {
       <div className={styles.stack}>
         <ScanOverview
           scan={scan as Scan & { summary: ScanSummary }}
-          top={(top ?? page)?.items ?? []}
-          statuses={facets.status}
+          top={top.items}
+          counts={counts}
           changes={changes}
         />
-        {scan.summary.findings > 0 && (
-          <section id="findings" aria-labelledby="findings-title" className={styles.findings}>
-            <h2 id="findings-title" className={styles.sectionTitle}>
-              Findings
-            </h2>
-            <FindingsExplorer
-              scanId={scan.id}
-              filters={filters}
-              facets={facets}
-              initial={page ?? { items: [], nextCursor: null, total: 0 }}
-              view={view}
-              board={columns && <Board scanId={scan.id} columns={columns} filters={filters} />}
-              editing={assignees ? { assignees: assignees.items, meId: user.id } : undefined}
-            />
-          </section>
-        )}
         <ScanDetails scan={scan} />
       </div>
     </>

@@ -40,3 +40,9 @@
   white-space: nowrap;
   max-width: 40ch;
 }
+
+.older {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

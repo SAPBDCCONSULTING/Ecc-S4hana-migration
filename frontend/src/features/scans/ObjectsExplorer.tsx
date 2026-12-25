@@ -15,6 +15,7 @@ import { formatNumber, OBJECT_TYPE_LABEL } from '@/lib/format';
 import cells from './cells.module.css';
 import bar from './FindingFilterBar.module.css';
 import { LoadMore } from './LoadMore';
+import { OBJECT_SECTIONS, type ObjectSection, sectionTypes } from './object-sections';
 import { type ObjectFilters, objectFiltersToParams } from './objects-query';
 import styles from './ResultsPanel.module.css';
 
@@ -84,13 +85,15 @@ const columns = helper.columns([
   }),
 ]);
 
-/** All objects in a scan's export, including the ones that need no work. */
+/** The objects of one section (data model, or code and CDS) in a scan's export, including those that need no work. */
 export function ObjectsExplorer({
   scanId,
+  section,
   filters,
   initial,
 }: {
   scanId: string;
+  section: ObjectSection;
   filters: ObjectFilters;
   initial: ObjectPage;
 }) {
@@ -159,13 +162,11 @@ export function ObjectsExplorer({
               onChange={(e) => apply({ ...filters, type: e.target.value || undefined })}
             >
               <option value="">All types</option>
-              {Object.entries(OBJECT_TYPE_LABEL)
-                .filter(([k]) => k !== 'OTHER')
-                .map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
+              {sectionTypes(section).map((t) => (
+                <option key={t} value={t}>
+                  {OBJECT_TYPE_LABEL[t] ?? t}
+                </option>
+              ))}
             </select>
           </label>
           <label className={bar.select}>
@@ -191,6 +192,7 @@ export function ObjectsExplorer({
       <ObjectsResults
         key={query}
         scanId={scanId}
+        section={section}
         query={query}
         initial={initial}
         pending={pending}
@@ -203,6 +205,7 @@ export function ObjectsExplorer({
 
 function ObjectsResults({
   scanId,
+  section,
   query,
   initial,
   pending,
@@ -210,6 +213,7 @@ function ObjectsResults({
   onClear,
 }: {
   scanId: string;
+  section: ObjectSection;
   query: string;
   initial: ObjectPage;
   pending: boolean;
@@ -218,6 +222,7 @@ function ObjectsResults({
 }) {
   const { items, cursor, loading, error, loadMore } = useCursorPages(initial, (next) => {
     const qs = new URLSearchParams(query);
+    qs.set('group', OBJECT_SECTIONS[section].groups.join(','));
     qs.set('cursor', next);
     qs.set('limit', String(PAGE_SIZE));
     return apiGetClient<ObjectPage>(`/scans/${scanId}/objects?${qs}`);
@@ -228,7 +233,7 @@ function ObjectsResults({
     return (
       <div className={styles.emptyWrap}>
         <EmptyState
-          title={filtered ? 'No objects match these filters' : 'No objects in this export'}
+          title={filtered ? 'No objects match these filters' : OBJECT_SECTIONS[section].emptyTitle}
           action={
             filtered && (
               <Button variant="primary" onClick={onClear}>
@@ -237,9 +242,7 @@ function ObjectsResults({
             )
           }
         >
-          {filtered
-            ? 'Try a shorter name or another type.'
-            : 'The export did not contain any custom objects.'}
+          {filtered ? 'Try a shorter name or another type.' : OBJECT_SECTIONS[section].empty}
         </EmptyState>
       </div>
     );

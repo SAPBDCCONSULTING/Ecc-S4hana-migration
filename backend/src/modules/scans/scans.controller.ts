@@ -16,6 +16,7 @@ import {
   type ScanObjectDetail,
   type StartScan,
   startScanSchema,
+  type StatusCounts,
   type Upload,
   type UploadLimits,
 } from '@migrax/contracts';
@@ -136,6 +137,15 @@ export class ScansController {
     @Query(new ZodPipe(facetsQuerySchema)) query: z.output<typeof facetsQuerySchema>,
   ): Promise<FindingFacets> {
     return this.findings.facets(user.userId, id, query.includeInfo);
+  }
+
+  @Get('scans/:id/status-counts')
+  @ApiOperation({ summary: 'How many findings of the scan are in each workflow status' })
+  statusCounts(
+    @CurrentUser() user: SessionUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StatusCounts> {
+    return this.findings.statusCounts(user.userId, id);
   }
 
   @Get('scans/:id/impact')

@@ -39,6 +39,16 @@
   background: var(--color-accent-hover);
 }
 
+.danger {
+  background: var(--color-bad);
+  border-color: var(--color-bad);
+  color: #fff;
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--color-bad-text);
+}
+
 .ghost {
   background: transparent;
   border-color: transparent;

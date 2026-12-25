@@ -3,10 +3,10 @@ import {
   type Changes,
   DISPOSITIONS,
   SEVERITIES,
-  type FindingFacets,
   type FindingListItem,
   type Scan,
   type ScanSummary,
+  type StatusCounts,
 } from '@migrax/contracts';
 import Link from 'next/link';
 import { Alert } from '@/components/ui/Alert';
@@ -18,6 +18,7 @@ import { StatTile } from '@/components/ui/StatTile';
 import {
   DISPOSITION_LABEL,
   DISPOSITION_SHORT,
+  eccRelease,
   formatHours,
   formatNumber,
   SEVERITY_LABEL,
@@ -30,23 +31,23 @@ const actionable = (s: ScanSummary) => s.findings - s.byCertainty.none;
 export function ScanOverview({
   scan,
   top,
-  statuses,
+  counts,
   changes,
 }: {
   scan: Scan & { summary: ScanSummary };
   top: FindingListItem[];
-  /** Workflow status counts of this scan's findings (from the facets). */
-  statuses: FindingFacets['status'];
+  /** Workflow status counts of this scan's findings. */
+  counts: StatusCounts;
   /** Comparison with the previous scan, for the "resolved since" line. */
   changes: Changes;
 }) {
-  const statusCount = (list: readonly string[]) =>
-    list.reduce((n, v) => n + (statuses.find((x) => x.value === v)?.count ?? 0), 0);
+  const statusCount = (list: readonly (keyof StatusCounts['byStatus'])[]) =>
+    list.reduce((n, v) => n + counts.byStatus[v], 0);
   const s = scan.summary;
   const open = actionable(s);
   const blockers = scan.prechecks.filter((p) => p.level === 'blocker');
   const otherChecks = scan.prechecks.filter((p) => p.level !== 'blocker');
-  const base = `/scans/${scan.id}`;
+  const findingsHref = `/scans/${scan.id}/findings`;
 
   return (
     <div className={styles.overview}>
@@ -84,7 +85,7 @@ export function ScanOverview({
         <Alert tone="info" title="Do not fix what nobody uses.">
           {formatNumber(s.retireCandidates)} affected {s.retireCandidates === 1 ? 'object' : 'objects'} never
           ran in the usage period. Check with the business, then retire instead of fixing.{' '}
-          <Link href={`${base}?disposition=retire`}>Review retire candidates</Link>
+          <Link href={`${findingsHref}?disposition=retire`}>Review retire candidates</Link>
         </Alert>
       )}
 
@@ -124,6 +125,9 @@ export function ScanOverview({
                 </li>
               ))}
             </ol>
+            <p className={styles.more}>
+              <Link href={findingsHref}>See all {formatNumber(open)} findings</Link>
+            </p>
           </section>
           <section className={styles.card} aria-labelledby="sev-title">
             <h2 id="sev-title">Findings by severity</h2>
@@ -134,7 +138,7 @@ export function ScanOverview({
                 label: <SeverityLabel severity={k} />,
                 text: SEVERITY_LABEL[k],
                 value: s.bySeverity[k],
-                href: `${base}?severity=${k}`,
+                href: `${findingsHref}?severity=${k}`,
                 tone: k,
               }))}
             />
@@ -146,7 +150,7 @@ export function ScanOverview({
                 label: DISPOSITION_SHORT[d],
                 text: DISPOSITION_LABEL[d],
                 value: s.byDisposition[d],
-                href: `${base}?disposition=${d}`,
+                href: `${findingsHref}?disposition=${d}`,
               }))}
             />
             <h2 className={styles.second}>Progress</h2>
@@ -158,7 +162,7 @@ export function ScanOverview({
                 label: c.id === 'waiting' ? 'Awaiting re-scan' : c.title,
                 text: c.title,
                 value: statusCount(c.statuses),
-                href: `${base}?status=${c.statuses.join(',')}`,
+                href: `${findingsHref}?status=${c.statuses.join(',')}`,
               }))}
             />
             {changes.previousScan && (
@@ -173,7 +177,7 @@ export function ScanOverview({
                     {formatNumber(changes.counts.new)} new since scan #{changes.previousScan.number}.{' '}
                   </>
                 )}
-                <Link href={`${base}/changes`}>See what changed</Link>
+                <Link href={`/scans/${scan.id}/changes`}>See what changed</Link>
               </p>
             )}
           </section>
@@ -201,7 +205,7 @@ export function ScanDetails({ scan }: { scan: Scan }) {
           <dd>
             {[
               scan.system?.sid,
-              scan.system?.release && `ECC ${scan.system.release}`,
+              scan.system?.release && eccRelease(scan.system.release),
               scan.system?.basisRelease && `Basis ${scan.system.basisRelease}`,
               scan.system?.database,
               scan.system?.unicode === false ? 'Non-Unicode' : scan.system?.unicode ? 'Unicode' : undefined,

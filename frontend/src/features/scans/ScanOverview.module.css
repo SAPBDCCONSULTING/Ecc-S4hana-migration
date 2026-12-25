@@ -168,3 +168,8 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
+
+.more {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+}

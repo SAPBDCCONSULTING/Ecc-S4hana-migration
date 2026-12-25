@@ -40,6 +40,7 @@ export default async function FindingPage({ params }: Props) {
           { label: 'Projects', href: '/projects' },
           { label: project.name, href: `/projects/${project.id}` },
           { label: `Scan #${scan.number}`, href: `/scans/${scan.id}` },
+          { label: 'Findings', href: `/scans/${scan.id}/findings` },
           { label: `${finding.objectName} · ${finding.ruleId}` },
         ]}
       />

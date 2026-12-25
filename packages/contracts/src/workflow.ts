@@ -40,6 +40,14 @@ export const BOARD_COLUMNS = [
 /** Statuses that count as finished work in progress figures. */
 export const DONE_STATUSES: readonly FindingStatus[] = ['verified', 'dismissed'];
 
+/** How many of a scan's findings are in each status (findings without a workflow are not counted). */
+export const statusCountsSchema = z.object({
+  /** Findings that have a workflow: everything except certainty "none". */
+  actionable: z.number().int(),
+  byStatus: z.record(z.enum(FINDING_STATUSES), z.number().int()),
+});
+export type StatusCounts = z.infer<typeof statusCountsSchema>;
+
 export interface RescanInput {
   status: FindingStatus;
   /** The new scan still reports this fingerprint. */

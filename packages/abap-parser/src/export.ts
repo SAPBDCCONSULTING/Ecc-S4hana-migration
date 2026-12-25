@@ -1,3 +1,4 @@
+import { OBJECT_TYPE_GROUP, type ScopeGroup } from '@migrax/contracts';
 import { XMLParser } from 'fast-xml-parser';
 import type { CustomObject, ObjectType, ScanInput, SystemInfo, UsageInfo } from '@migrax/rule-engine';
 import { z } from 'zod';
@@ -44,24 +45,10 @@ const TYPES: Record<string, ObjectType> = {
 };
 
 /** Scope groups the user picks from: dictionary objects, ABAP code, CDS views. */
-export type ObjectGroup = 'dictionary' | 'code' | 'cds';
+export type ObjectGroup = ScopeGroup;
 
-export const OBJECT_GROUP: Record<ObjectType, ObjectGroup> = {
-  PROG: 'code',
-  CLAS: 'code',
-  INTF: 'code',
-  FUGR: 'code',
-  ENHO: 'code',
-  TRAN: 'code',
-  // Unreadable objects of unknown type are almost always protected code.
-  OTHER: 'code',
-  TABL: 'dictionary',
-  DTEL: 'dictionary',
-  DOMA: 'dictionary',
-  VIEW: 'dictionary',
-  TTYP: 'dictionary',
-  DDLS: 'cds',
-};
+/** Defined in the contracts so the API and the web app group object types the same way. */
+export const OBJECT_GROUP: Record<ObjectType, ObjectGroup> = OBJECT_TYPE_GROUP;
 
 /** Which objects a scan analyses. `packages: null` means every package, including ones added later. */
 export interface ExportScope {
