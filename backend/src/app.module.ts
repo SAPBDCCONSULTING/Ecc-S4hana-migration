@@ -11,6 +11,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { ProjectsModule } from './modules/projects/projects.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { ScansModule } from './modules/scans/scans.module';
 import { StorageModule } from './modules/storage/storage.module';
 
@@ -28,6 +29,7 @@ const env = getEnv();
     ProjectsModule,
     StorageModule,
     ScansModule,
+    ReportsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],

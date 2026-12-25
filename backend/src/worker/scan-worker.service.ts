@@ -2,7 +2,14 @@ import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleIn
 import { loadCatalogue } from '@migrax/rule-engine';
 import { type Job, Worker } from 'bullmq';
 import { ENV, type Env } from '../config/config.module';
-import { redisConnection, SCAN_QUEUE_NAME, type ScanJobData } from '../modules/scans/scan-queue';
+import {
+  INSPECT_QUEUE_NAME,
+  type InspectJobData,
+  redisConnection,
+  SCAN_QUEUE_NAME,
+  type ScanJobData,
+} from '../modules/scans/scan-queue';
+import { InspectionProcessor } from './inspection-processor';
 import { ScanProcessor } from './scan-processor';
 import { ScanReconciler } from './scan-reconciler';
 
@@ -12,11 +19,13 @@ const RECONCILE_EVERY_MS = 60_000;
 export class ScanWorkerService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(ScanWorkerService.name);
   private worker?: Worker<ScanJobData>;
+  private inspector?: Worker<InspectJobData>;
   private reconcileTimer?: NodeJS.Timeout;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
     private readonly processor: ScanProcessor,
+    private readonly inspection: InspectionProcessor,
     private readonly reconciler: ScanReconciler,
   ) {}
 
@@ -51,6 +60,16 @@ export class ScanWorkerService implements OnModuleInit, OnApplicationShutdown {
     );
     this.worker.on('error', (err) => this.log.error({ err: err.message }, 'Worker connection error'));
 
+    // Inspections read file names only (milliseconds), but hold the ZIP in memory; two at a time is plenty.
+    this.inspector = new Worker<InspectJobData>(
+      INSPECT_QUEUE_NAME,
+      (job: Job<InspectJobData>) => this.inspection.process(job),
+      { connection: redisConnection(this.env, 'worker'), concurrency: 2, lockDuration: 60_000 },
+    );
+    this.inspector.on('error', (err) =>
+      this.log.error({ err: err.message }, 'Inspection worker connection error'),
+    );
+
     const reconcile = () =>
       this.reconciler
         .run()
@@ -62,6 +81,6 @@ export class ScanWorkerService implements OnModuleInit, OnApplicationShutdown {
   async onApplicationShutdown(signal?: string): Promise<void> {
     clearInterval(this.reconcileTimer);
     this.log.log({ signal }, 'Scan worker stopping; waiting for active scans');
-    await this.worker?.close();
+    await Promise.all([this.worker?.close(), this.inspector?.close()]);
   }
 }

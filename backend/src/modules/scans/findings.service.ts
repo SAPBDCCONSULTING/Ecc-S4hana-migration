@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  Changes,
+  ChangesQuery,
   Finding,
   FindingFacets,
   FindingPage,
@@ -10,14 +12,45 @@ import type {
   ObjectPage,
   ScanObjectDetail,
 } from '@migrax/contracts';
-import { and, asc, desc, eq, gt, ilike, inArray, lt, ne, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  notExists,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { Errors } from '../../common/errors';
 import { decodeJsonCursor, encodeJsonCursor, escapeLike } from '../../common/json-cursor';
 import { DB, type Database } from '../../database/database.module';
-import { findings, scanObjects } from '../../database/schema';
-import { findingToDto, findingToListItem, objectToDto } from './scan-dto';
-import { ScansService } from './scans.service';
+import { findingDecisions, findings, scanObjects, scans, users } from '../../database/schema';
+import { type DecisionJoin, findingToDto, findingToListItem, objectToDto } from './scan-dto';
+import { AccessService } from './access.service';
+import { WorkflowService } from './workflow.service';
+
+const assignee = alias(users, 'assignee');
+/** A finding with its project decision (null columns when nobody has acted on it). */
+const withDecision = {
+  finding: findings,
+  status: findingDecisions.status,
+  assigneeId: findingDecisions.assigneeId,
+  assigneeName: assignee.name,
+};
+const decisionOn = (projectId: string) =>
+  and(eq(findingDecisions.projectId, projectId), eq(findingDecisions.fingerprint, findings.fingerprint));
+const toItem = (r: { finding: typeof findings.$inferSelect } & DecisionJoin) =>
+  findingToListItem(r.finding, r);
+const changeCursor = z.object({ k: z.string().max(200), id: z.uuid() });
 
 const scoreCursor = z.object({ s: z.number().int(), id: z.uuid() });
 const textCursor = z.object({ t: z.string().max(200), id: z.uuid() });
@@ -34,11 +67,32 @@ const IMPACT_MAX_DEPTH = 6;
 export class FindingsService {
   constructor(
     @Inject(DB) private readonly db: Database,
-    private readonly scans: ScansService,
+    private readonly access: AccessService,
+    private readonly workflow: WorkflowService,
   ) {}
 
-  private filters(scanId: string, q: Omit<ListFindingsQuery, 'sort' | 'limit' | 'cursor'>): SQL[] {
+  /** Findings of a scan joined to their project decisions and owners; add where, order and limit. */
+  private joined(projectId: string) {
+    return this.db
+      .select(withDecision)
+      .from(findings)
+      .leftJoin(findingDecisions, decisionOn(projectId))
+      .leftJoin(assignee, eq(assignee.id, findingDecisions.assigneeId));
+  }
+
+  private filters(
+    userId: string,
+    scanId: string,
+    q: Omit<ListFindingsQuery, 'sort' | 'limit' | 'cursor'>,
+  ): SQL[] {
     const f: SQL[] = [eq(findings.scanId, scanId)];
+    if (q.status?.length || q.assignee) f.push(ne(findings.certainty, 'none'));
+    if (q.status?.length) {
+      f.push(inArray(sql`coalesce(${findingDecisions.status}, 'open'::finding_status)`, q.status));
+    }
+    if (q.assignee === 'none') f.push(isNull(findingDecisions.assigneeId));
+    else if (q.assignee === 'me') f.push(eq(findingDecisions.assigneeId, userId));
+    else if (q.assignee) f.push(eq(findingDecisions.assigneeId, q.assignee));
     if (q.certainty?.length) f.push(inArray(findings.certainty, q.certainty));
     else if (!q.includeInfo) f.push(ne(findings.certainty, 'none'));
     if (q.severity?.length) f.push(inArray(findings.severity, q.severity));
@@ -52,14 +106,15 @@ export class FindingsService {
   }
 
   async list(userId: string, scanId: string, query: ListFindingsQuery): Promise<FindingPage> {
-    await this.scans.access(userId, scanId);
-    const where = this.filters(scanId, query);
+    const scan = await this.access.scan(userId, scanId);
+    const where = this.filters(userId, scanId, query);
     // The total is only computed for the first page; later pages keep the number the client already has.
     const countTotal = query.cursor
       ? Promise.resolve(null)
       : this.db
           .select({ n: sql<number>`count(*)::int` })
           .from(findings)
+          .leftJoin(findingDecisions, decisionOn(scan.projectId))
           .where(and(...where))
           .then(([r]) => r?.n ?? 0);
     let order: SQL[];
@@ -74,16 +129,14 @@ export class FindingsService {
       order = [asc(column), asc(findings.id)];
     }
     const [rows, total] = await Promise.all([
-      this.db
-        .select()
-        .from(findings)
+      this.joined(scan.projectId)
         .where(and(...where))
         .orderBy(...order)
         .limit(query.limit + 1),
       countTotal,
     ]);
     const page = rows.slice(0, query.limit);
-    const last = page.at(-1);
+    const last = page.at(-1)?.finding;
     let nextCursor: string | null = null;
     if (rows.length > query.limit && last) {
       nextCursor =
@@ -91,13 +144,13 @@ export class FindingsService {
           ? encodeJsonCursor({ s: last.score, id: last.id })
           : encodeJsonCursor({ t: query.sort === 'object' ? last.objectKey : last.ruleId, id: last.id });
     }
-    return { items: page.map(findingToListItem), nextCursor, total };
+    return { items: page.map(toItem), nextCursor, total };
   }
 
   /** Counts per filter value over the whole scan (one query with grouping sets). */
   async facets(userId: string, scanId: string, includeInfo: boolean): Promise<FindingFacets> {
-    await this.scans.access(userId, scanId);
-    const info = includeInfo ? sql`` : sql` and certainty <> 'none'`;
+    const scan = await this.access.scan(userId, scanId);
+    const info = includeInfo ? sql`` : sql` and f.certainty <> 'none'`;
     const result = await this.db.execute<{
       severity: string | null;
       certainty: string | null;
@@ -107,13 +160,27 @@ export class FindingsService {
       object_type: string | null;
       rule_id: string | null;
       title: string | null;
+      wf_status: string | null;
+      owner: string | null;
+      owner_name: string | null;
       count: string;
     }>(sql`
-      select severity, certainty, disposition, area, package, object_type, rule_id,
-             case when grouping(rule_id) = 0 then min(title) end as title, count(*) as count
-      from findings
-      where scan_id = ${scanId}${info}
-      group by grouping sets ((severity), (certainty), (disposition), (area), (package), (object_type), (rule_id))
+      select severity, certainty, disposition, area, package, object_type, rule_id, wf_status, owner,
+             case when grouping(rule_id) = 0 then min(title) end as title,
+             case when grouping(owner) = 0 then min(owner_name) end as owner_name,
+             count(*) as count
+      from (
+        select f.severity, f.certainty, f.disposition, f.area, f.package, f.object_type, f.rule_id, f.title,
+               case when f.certainty <> 'none' then coalesce(d.status::text, 'open') end as wf_status,
+               case when f.certainty <> 'none' then coalesce(d.assignee_id::text, 'none') end as owner,
+               u.name as owner_name
+        from findings f
+        left join finding_decisions d on d.project_id = ${scan.projectId} and d.fingerprint = f.fingerprint
+        left join users u on u.id = d.assignee_id
+        where f.scan_id = ${scanId}${info}
+      ) x
+      group by grouping sets ((severity), (certainty), (disposition), (area), (package), (object_type), (rule_id),
+                              (wf_status), (owner))
       order by count(*) desc`);
     const facets: FindingFacets = {
       severity: [],
@@ -123,6 +190,8 @@ export class FindingsService {
       package: [],
       objectType: [],
       rule: [],
+      status: [],
+      assignee: [],
     };
     for (const r of result.rows) {
       const count = Number(r.count);
@@ -135,6 +204,10 @@ export class FindingsService {
       else if (r.package) facets.package.push({ value: r.package, count });
       else if (r.object_type) facets.objectType.push({ value: r.object_type, count });
       else if (r.rule_id) facets.rule.push({ value: r.rule_id, title: r.title ?? '', count });
+      else if (r.wf_status) facets.status.push({ value: r.wf_status, count });
+      else if (r.owner && facets.assignee.length < FACET_LIMIT) {
+        facets.assignee.push({ value: r.owner, name: r.owner === 'none' ? '' : (r.owner_name ?? ''), count });
+      }
     }
     return facets;
   }
@@ -142,16 +215,156 @@ export class FindingsService {
   async get(userId: string, findingId: string): Promise<Finding> {
     const [row] = await this.db.select().from(findings).where(eq(findings.id, findingId)).limit(1);
     if (!row) throw Errors.notFound('Finding');
+    let projectId: string;
     try {
-      await this.scans.access(userId, row.scanId);
+      projectId = (await this.access.scan(userId, row.scanId)).projectId;
     } catch {
       throw Errors.notFound('Finding');
     }
-    return findingToDto(row);
+    return findingToDto(row, await this.workflow.current(projectId, row));
+  }
+
+  /**
+   * Findings for a report, in score order, a page at a time (keyset), with only the columns a report needs.
+   * The caller has already checked access to the scan.
+   */
+  async *exportPages(
+    userId: string,
+    scan: { id: string; projectId: string },
+    query: Omit<ListFindingsQuery, 'sort' | 'limit' | 'cursor'>,
+    pageSize = 1000,
+  ) {
+    const where = this.filters(userId, scan.id, query);
+    let after: { score: number; id: string } | null = null;
+    for (;;) {
+      const page = await this.exportPage(scan.projectId, where, after, pageSize);
+      if (page.length === 0) return;
+      yield page.map((r) => ({ ...r, status: r.certainty === 'none' ? null : (r.status ?? 'open') }));
+      if (page.length < pageSize) return;
+      const last = page[page.length - 1]!;
+      after = { score: last.score, id: last.id };
+    }
+  }
+
+  private exportPage(
+    projectId: string,
+    where: SQL[],
+    after: { score: number; id: string } | null,
+    size: number,
+  ) {
+    return this.db
+      .select({
+        id: findings.id,
+        ruleId: findings.ruleId,
+        title: findings.title,
+        area: findings.area,
+        severity: findings.severity,
+        certainty: findings.certainty,
+        disposition: findings.disposition,
+        score: findings.score,
+        effortHours: findings.effortHours,
+        objectType: findings.objectType,
+        objectName: findings.objectName,
+        package: findings.package,
+        occurrenceCount: findings.occurrenceCount,
+        targets: findings.targets,
+        status: findingDecisions.status,
+        assigneeName: assignee.name,
+        reason: findingDecisions.reason,
+      })
+      .from(findings)
+      .leftJoin(findingDecisions, decisionOn(projectId))
+      .leftJoin(assignee, eq(assignee.id, findingDecisions.assigneeId))
+      .where(
+        and(
+          ...where,
+          after
+            ? or(
+                lt(findings.score, after.score),
+                and(eq(findings.score, after.score), gt(findings.id, after.id)),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(desc(findings.score), asc(findings.id))
+      .limit(size);
+  }
+
+  /**
+   * New and resolved findings against the project's previous successful scan, by fingerprint. Only findings
+   * that need action are listed; a finding whose certainty changed between scans counts as unchanged.
+   */
+  async changes(userId: string, scanId: string, query: ChangesQuery): Promise<Changes> {
+    const scan = await this.access.scan(userId, scanId);
+    const [previous] = await this.db
+      .select({ id: scans.id, number: scans.number, scope: scans.scope })
+      .from(scans)
+      .where(
+        and(
+          eq(scans.projectId, scan.projectId),
+          eq(scans.status, 'succeeded'),
+          lt(scans.number, scan.number),
+        ),
+      )
+      .orderBy(desc(scans.number))
+      .limit(1);
+    if (!previous || scan.status !== 'succeeded') {
+      return {
+        previousScan: previous ? { id: previous.id, number: previous.number } : null,
+        scopeChanged: false,
+        counts: { new: 0, resolved: 0, unchanged: 0 },
+        items: [],
+        nextCursor: null,
+      };
+    }
+    // Scopes are stored normalised (sorted, deduplicated), so comparing their JSON is enough.
+    const scopeChanged = JSON.stringify(previous.scope ?? null) !== JSON.stringify(scan.scope ?? null);
+    const other = alias(findings, 'other');
+    const presentIn = (otherScanId: string) =>
+      this.db
+        .select({ one: sql`1` })
+        .from(other)
+        .where(and(eq(other.scanId, otherScanId), eq(other.fingerprint, findings.fingerprint)));
+    const only = (inScan: string, notIn: string): SQL[] => [
+      eq(findings.scanId, inScan),
+      ne(findings.certainty, 'none'),
+      notExists(presentIn(notIn)),
+    ];
+    const count = (where: SQL[]) =>
+      this.db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(findings)
+        .where(and(...where))
+        .then(([r]) => r?.n ?? 0);
+
+    const where = query.kind === 'new' ? only(scan.id, previous.id) : only(previous.id, scan.id);
+    const c = decodeJsonCursor(query.cursor, changeCursor);
+    const pageWhere = c
+      ? [...where, or(gt(findings.objectKey, c.k), and(eq(findings.objectKey, c.k), gt(findings.id, c.id)))!]
+      : where;
+    const [created, resolved, total, rows] = await Promise.all([
+      count(only(scan.id, previous.id)),
+      count(only(previous.id, scan.id)),
+      count([eq(findings.scanId, scan.id), ne(findings.certainty, 'none')]),
+      this.joined(scan.projectId)
+        .where(and(...pageWhere))
+        .orderBy(asc(findings.objectKey), asc(findings.id))
+        .limit(query.limit + 1),
+    ]);
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1)?.finding;
+    return {
+      previousScan: { id: previous.id, number: previous.number },
+      scopeChanged,
+      counts: { new: created, resolved, unchanged: total - created },
+      items: page.map(toItem),
+      nextCursor:
+        rows.length > query.limit && last ? encodeJsonCursor({ k: last.objectKey, id: last.id }) : null,
+    };
   }
 
   async listObjects(userId: string, scanId: string, query: ListObjectsQuery): Promise<ObjectPage> {
-    await this.scans.access(userId, scanId);
+    await this.access.scan(userId, scanId);
     const where: SQL[] = [eq(scanObjects.scanId, scanId)];
     if (query.type) where.push(eq(scanObjects.type, query.type.toUpperCase()));
     if (query.package) where.push(eq(scanObjects.package, query.package.toUpperCase()));
@@ -188,8 +401,9 @@ export class FindingsService {
   async getObject(userId: string, objectId: string): Promise<ScanObjectDetail> {
     const [row] = await this.db.select().from(scanObjects).where(eq(scanObjects.id, objectId)).limit(1);
     if (!row) throw Errors.notFound('Object');
+    let projectId: string;
     try {
-      await this.scans.access(userId, row.scanId);
+      projectId = (await this.access.scan(userId, row.scanId)).projectId;
     } catch {
       throw Errors.notFound('Object');
     }
@@ -205,9 +419,7 @@ export class FindingsService {
             .from(scanObjects)
             .where(and(eq(scanObjects.scanId, row.scanId), inArray(scanObjects.objectKey, related)))
         : Promise.resolve([]),
-      this.db
-        .select()
-        .from(findings)
+      this.joined(projectId)
         .where(eq(findings.objectId, row.id))
         .orderBy(desc(findings.score), asc(findings.id))
         .limit(500),
@@ -224,7 +436,7 @@ export class FindingsService {
       usedBy: usedBy.map(link),
       usesTotal: row.uses.length,
       usedByTotal: row.usedBy.length,
-      findings: objectFindings.map(findingToListItem),
+      findings: objectFindings.map(toItem),
     };
   }
 
@@ -233,7 +445,7 @@ export class FindingsService {
    * capped so a central object cannot make the map unbounded.
    */
   async impact(userId: string, scanId: string, ruleId: string): Promise<Impact> {
-    await this.scans.access(userId, scanId);
+    await this.access.scan(userId, scanId);
     const rule = ruleId.toUpperCase();
     const hit = await this.db
       .select({

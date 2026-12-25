@@ -2,9 +2,10 @@
 
 import type { Scan, ScanStage } from '@migrax/contracts';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { usePoll } from '@/hooks/usePoll';
 import { apiGetClient, apiSend } from '@/lib/api-client';
 import { ApiRequestError } from '@/lib/api-error';
 import { STAGE_LABEL } from '@/lib/format';
@@ -12,69 +13,28 @@ import styles from './ScanProgress.module.css';
 
 const STEPS: ScanStage[] = ['queued', 'downloading', 'analysing', 'saving'];
 const POLL_MS = 1500;
-const MAX_BACKOFF_MS = 15_000;
 const isActive = (s: Scan) => s.status === 'queued' || s.status === 'running';
 
 /** Live status of a queued or running scan. Refreshes the page once the scan has finished. */
 export function ScanProgress({ initial, canCancel }: { initial: Scan; canCancel: boolean }) {
   const router = useRouter();
-  const [scan, setScan] = useState(initial);
-  const [pollError, setPollError] = useState(false);
+  // The cancel response is newer than the last poll until the next poll arrives.
+  const [override, setOverride] = useState<{ scan: Scan; after: Scan | undefined } | null>(null);
   const [cancelState, setCancelState] = useState<'idle' | 'sending' | 'error'>('idle');
   const [cancelMessage, setCancelMessage] = useState('');
-  const failures = useRef(0);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let controller: AbortController | undefined;
-    let stopped = false;
-
-    const schedule = (ms: number) => {
-      clearTimeout(timer);
-      if (!stopped && !document.hidden) timer = setTimeout(poll, ms);
-    };
-
-    async function poll() {
-      controller = new AbortController();
-      try {
-        const next = await apiGetClient<Scan>(`/scans/${initial.id}`, controller.signal);
-        failures.current = 0;
-        setPollError(false);
-        setScan(next);
-        if (!isActive(next)) {
-          stopped = true;
-          router.refresh();
-          return;
-        }
-        schedule(POLL_MS);
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return;
-        failures.current += 1;
-        setPollError(true);
-        schedule(Math.min(POLL_MS * 2 ** failures.current, MAX_BACKOFF_MS));
-      }
-    }
-
-    // Pause while the tab is hidden; poll straight away when it becomes visible again.
-    const onVisibility = () => {
-      if (document.hidden) clearTimeout(timer);
-      else schedule(0);
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    schedule(POLL_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      controller?.abort();
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [initial.id, router]);
+  const poll = usePoll(initial.id, (signal) => apiGetClient<Scan>(`/scans/${initial.id}`, signal), {
+    intervalMs: POLL_MS,
+    isDone: (s) => !isActive(s),
+    onDone: () => router.refresh(),
+  });
+  const scan = override && override.after === poll.value ? override.scan : (poll.value ?? initial);
+  const pollError = poll.failing;
 
   async function cancel() {
     setCancelState('sending');
     try {
       const next = await apiSend<Scan>('POST', `/scans/${scan.id}/cancel`);
-      setScan(next);
+      setOverride({ scan: next, after: poll.value });
       setCancelState('idle');
       if (!isActive(next)) router.refresh();
     } catch (err) {

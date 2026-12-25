@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { FINDING_STATUSES, personSchema, workflowSchema } from './workflow';
+import { scanScopeSchema } from './scope';
 
 /** Values match the rule engine (`@migrax/rule-engine`); kept here so the frontend does not depend on the engine. */
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
@@ -48,8 +50,12 @@ export const scanSchema = z.object({
   sourceSizeBytes: z.number().int(),
   sourceSha256: z.string(),
   hasSeparateExtract: z.boolean(),
+  /** The upload the scan read; it can be scanned again with another scope. Null for older scans. */
+  uploadId: z.uuid().nullable(),
   targetRelease: z.string(),
   rootPackage: z.string().nullable(),
+  /** What the scan analysed; null for scans started before scopes existed (everything). */
+  scope: scanScopeSchema.nullable(),
   system: z
     .object({
       sid: z.string().optional(),
@@ -91,6 +97,10 @@ export const listFindingsQuerySchema = z.object({
   severity: csv(SEVERITIES).optional(),
   certainty: csv(CERTAINTIES).optional(),
   disposition: csv(DISPOSITIONS).optional(),
+  /** Workflow status; "no action" findings have none and are left out when this is set. */
+  status: csv(FINDING_STATUSES).optional(),
+  /** "me", "none" (unassigned) or a user id. */
+  assignee: z.union([z.enum(['me', 'none']), z.uuid()]).optional(),
   area: z.string().trim().min(1).max(60).optional(),
   ruleId: z.string().trim().min(1).max(40).optional(),
   package: z.string().trim().min(1).max(60).optional(),
@@ -154,6 +164,9 @@ export const findingListItemSchema = z.object({
   effortHours: z.number(),
   occurrenceCount: z.number().int(),
   targets: z.array(z.string()),
+  /** Current workflow status in the project; null for "no action" findings. */
+  status: z.enum(FINDING_STATUSES).nullable(),
+  assignee: personSchema.nullable(),
 });
 export type FindingListItem = z.infer<typeof findingListItemSchema>;
 
@@ -185,6 +198,7 @@ export const findingSchema = findingListItemSchema.extend({
     note: z.string().optional(),
     url: z.string().optional(),
   }),
+  workflow: workflowSchema,
 });
 export type Finding = z.infer<typeof findingSchema>;
 
@@ -197,6 +211,10 @@ export const findingFacetsSchema = z.object({
   package: z.array(facetCountSchema),
   objectType: z.array(facetCountSchema),
   rule: z.array(facetCountSchema.extend({ title: z.string() })),
+  /** Workflow status counts (findings with a workflow only). */
+  status: z.array(facetCountSchema),
+  /** Owner counts; value is a user id or "none". */
+  assignee: z.array(facetCountSchema.extend({ name: z.string() })),
 });
 export type FindingFacets = z.infer<typeof findingFacetsSchema>;
 
@@ -300,3 +318,37 @@ export const impactSchema = z.object({
 });
 export type ImpactNode = z.infer<typeof impactNodeSchema>;
 export type Impact = z.infer<typeof impactSchema>;
+
+export const CHANGE_KINDS = ['new', 'resolved'] as const;
+export type ChangeKind = (typeof CHANGE_KINDS)[number];
+
+export const changesQuerySchema = z.object({
+  kind: z.enum(CHANGE_KINDS).default('new'),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(300).optional(),
+});
+export type ChangesQuery = z.infer<typeof changesQuerySchema>;
+export type ChangesQueryInput = z.input<typeof changesQuerySchema>;
+
+/**
+ * Differences against the project's previous successful scan, by fingerprint. "resolved" items come from the
+ * previous scan (they are not in this one) and carry their current status, usually "verified".
+ */
+export const changesSchema = z.object({
+  previousScan: z.object({ id: z.uuid(), number: z.number().int() }).nullable(),
+  /** The previous scan analysed a different scope, so some differences come from the scope, not the system. */
+  scopeChanged: z.boolean(),
+  counts: z.object({ new: z.number().int(), resolved: z.number().int(), unchanged: z.number().int() }),
+  items: z.array(findingListItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type Changes = z.infer<typeof changesSchema>;
+
+export const EXPORT_FORMATS = ['csv', 'xlsx'] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+/** A findings report: the same filters as the list, in score order. */
+export const exportFindingsQuerySchema = listFindingsQuerySchema
+  .omit({ sort: true, limit: true, cursor: true })
+  .extend({ format: z.enum(EXPORT_FORMATS) });
+export type ExportFindingsQuery = z.infer<typeof exportFindingsQuerySchema>;

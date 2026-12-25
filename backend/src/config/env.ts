@@ -46,6 +46,13 @@ const envSchema = z.object({
   SCAN_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
   SCAN_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(240).default(30),
   SCAN_MAX_HEAP_MB: z.coerce.number().int().min(256).max(32768).default(4096),
+  /** Uploads that were never scanned are deleted (database row and stored files) after this many hours. */
+  UPLOAD_RETENTION_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 90)
+    .default(72),
   SESSION_TTL_HOURS: z.coerce
     .number()
     .int()

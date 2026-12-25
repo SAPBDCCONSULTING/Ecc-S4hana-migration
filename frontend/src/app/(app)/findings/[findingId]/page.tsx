@@ -1,7 +1,10 @@
-import type { Finding, Project, Scan } from '@migrax/contracts';
+import type { Activity, Assignee, CurrentUser, Finding, Project, Scan } from '@migrax/contracts';
 import type { Metadata } from 'next';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { FindingBadges, FindingDetail } from '@/features/findings/FindingDetail';
+import { canRunScans, roleIn } from '@/features/scans/scan-access';
+import { ActivityFeed } from '@/features/workflow/Activity';
+import { WorkflowPanel } from '@/features/workflow/WorkflowPanel';
 import { apiGet } from '@/lib/api-server';
 import { uuidOrNotFound } from '@/lib/ids';
 import styles from './page.module.css';
@@ -16,9 +19,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function FindingPage({ params }: Props) {
   const findingId = uuidOrNotFound((await params).findingId);
-  const finding = await apiGet<Finding>(`/findings/${findingId}`);
+  const [finding, user, activity] = await Promise.all([
+    apiGet<Finding>(`/findings/${findingId}`),
+    apiGet<CurrentUser>('/auth/me'),
+    apiGet<{ items: Activity[] }>(`/findings/${findingId}/activity`),
+  ]);
   const scan = await apiGet<Scan>(`/scans/${finding.scanId}`);
   const project = await apiGet<Project>(`/projects/${scan.projectId}`);
+  // Developers, leads and admins work on findings; the server enforces the same rule.
+  const canEdit = canRunScans(roleIn(user, project));
+  const assignees =
+    canEdit && finding.workflow.status !== null
+      ? (await apiGet<{ items: Assignee[] }>(`/projects/${project.id}/assignees`)).items
+      : [];
 
   return (
     <>
@@ -37,7 +50,20 @@ export default async function FindingPage({ params }: Props) {
         </p>
         <FindingBadges finding={finding} />
       </header>
-      <FindingDetail finding={finding} />
+      <FindingDetail
+        finding={finding}
+        status={
+          <WorkflowPanel
+            key={finding.workflow.version}
+            findingId={finding.id}
+            workflow={finding.workflow}
+            canEdit={canEdit}
+            assignees={assignees}
+            meId={user.id}
+          />
+        }
+        activity={<ActivityFeed findingId={finding.id} items={activity.items} canComment={canEdit} />}
+      />
     </>
   );
 }

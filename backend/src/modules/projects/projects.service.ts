@@ -19,6 +19,7 @@ function toDto(row: ProjectRow): Project {
     conversionType: row.conversionType,
     targetRelease: row.targetRelease as Project['targetRelease'],
     description: row.description,
+    scope: row.scope ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

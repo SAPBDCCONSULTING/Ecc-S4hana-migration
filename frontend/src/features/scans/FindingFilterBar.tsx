@@ -9,22 +9,37 @@ import {
   OBJECT_TYPE_LABEL,
   SEVERITY_LABEL,
 } from '@/lib/format';
-import { clearedFilters, hasActiveFilters, type FindingFilters } from './findings-query';
+import { STATUS_SHORT } from '@/features/workflow/status';
+import { clearedFilters, hasActiveFilters, type FindingFilters, type FindingsView } from './findings-query';
 import styles from './FindingFilterBar.module.css';
 
 const SEARCH_DEBOUNCE_MS = 350;
 
+/** Status choices: single statuses plus the board's "waiting" column, in workflow order. */
+const STATUS_CHOICES: { value: string; label: string }[] = [
+  { value: 'open', label: STATUS_SHORT.open },
+  { value: 'in_progress', label: STATUS_SHORT.in_progress },
+  { value: 'fixed,retired', label: 'Waiting for re-scan' },
+  { value: 'fixed', label: STATUS_SHORT.fixed },
+  { value: 'retired', label: STATUS_SHORT.retired },
+  { value: 'verified', label: STATUS_SHORT.verified },
+  { value: 'dismissed', label: STATUS_SHORT.dismissed },
+];
+
 export function FindingFilterBar({
   filters,
   facets,
+  view = 'list',
   onChange,
 }: {
   filters: FindingFilters;
   facets: FindingFacets;
+  view?: FindingsView;
   onChange: (next: FindingFilters) => void;
 }) {
   const id = useId();
   const advancedActive = Boolean(
+    filters.assignee ||
     filters.area ||
     filters.ruleId ||
     filters.package ||
@@ -114,6 +129,32 @@ export function FindingFilterBar({
           })}
         </fieldset>
 
+        {view === 'list' && (
+          <label className={styles.select}>
+            <span>Status</span>
+            <select
+              value={filters.status.join(',')}
+              onChange={(e) =>
+                onChange({ ...filters, status: e.target.value ? e.target.value.split(',') : [] })
+              }
+            >
+              <option value="">All statuses</option>
+              {STATUS_CHOICES.map((c) => {
+                const n = c.value.split(',').reduce((sum, v) => sum + count(facets.status, v), 0);
+                return (
+                  <option key={c.value} value={c.value}>
+                    {c.label} ({formatNumber(n)})
+                  </option>
+                );
+              })}
+              {filters.status.length > 0 &&
+                !STATUS_CHOICES.some((c) => c.value === filters.status.join(',')) && (
+                  <option value={filters.status.join(',')}>Several statuses</option>
+                )}
+            </select>
+          </label>
+        )}
+
         <label className={styles.select}>
           <span>Action</span>
           <select
@@ -181,6 +222,29 @@ export function FindingFilterBar({
                 </option>
               ))}
               {filters.includeInfo && <option value="none">{CERTAINTY_LABEL.none}</option>}
+            </select>
+          </label>
+          <label className={styles.select}>
+            <span>Owner</span>
+            <select
+              value={filters.assignee ?? ''}
+              onChange={(e) => onChange({ ...filters, assignee: e.target.value || undefined })}
+            >
+              <option value="">Anyone</option>
+              <option value="me">Me</option>
+              <option value="none">Unassigned ({formatNumber(count(facets.assignee, 'none'))})</option>
+              {facets.assignee
+                .filter((a) => a.value !== 'none')
+                .map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.name || 'Unknown user'} ({formatNumber(a.count)})
+                  </option>
+                ))}
+              {filters.assignee &&
+                !['me', 'none'].includes(filters.assignee) &&
+                !facets.assignee.some((a) => a.value === filters.assignee) && (
+                  <option value={filters.assignee}>Someone else (0)</option>
+                )}
             </select>
           </label>
           <FacetSelect

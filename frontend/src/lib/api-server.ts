@@ -13,8 +13,18 @@ const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
  * Memoised per request, so a layout, generateMetadata and the page can ask for the same resource once.
  */
 export async function apiGet<T>(path: string): Promise<T> {
-  return (await cachedGet(path)) as T;
+  const value = await cachedGet(path);
+  if (value === NOT_FOUND) notFound();
+  return value as T;
 }
+
+/** Like apiGet, but a missing resource (404) is returned as null instead of showing the not-found page. */
+export async function apiGetOptional<T>(path: string): Promise<T | null> {
+  const value = await cachedGet(path);
+  return value === NOT_FOUND ? null : (value as T);
+}
+
+const NOT_FOUND = Symbol('not found');
 
 const cachedGet = cache(async (path: string): Promise<unknown> => {
   const cookieHeader = (await cookies())
@@ -36,7 +46,7 @@ const cachedGet = cache(async (path: string): Promise<unknown> => {
     );
   }
   if (response.status === 401) redirect('/login');
-  if (response.status === 404) notFound();
+  if (response.status === 404) return NOT_FOUND;
   if (!response.ok) throw await ApiRequestError.from(response);
   return response.json();
 });

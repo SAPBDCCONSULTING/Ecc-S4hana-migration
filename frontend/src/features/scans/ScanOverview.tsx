@@ -1,12 +1,16 @@
 import {
+  BOARD_COLUMNS,
+  type Changes,
   DISPOSITIONS,
   SEVERITIES,
+  type FindingFacets,
   type FindingListItem,
   type Scan,
   type ScanSummary,
 } from '@migrax/contracts';
 import Link from 'next/link';
 import { Alert } from '@/components/ui/Alert';
+import { CheckList } from '@/components/ui/CheckList';
 import { BarList } from '@/components/ui/BarList';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SeverityLabel } from '@/components/ui/SeverityLabel';
@@ -26,10 +30,18 @@ const actionable = (s: ScanSummary) => s.findings - s.byCertainty.none;
 export function ScanOverview({
   scan,
   top,
+  statuses,
+  changes,
 }: {
   scan: Scan & { summary: ScanSummary };
   top: FindingListItem[];
+  /** Workflow status counts of this scan's findings (from the facets). */
+  statuses: FindingFacets['status'];
+  /** Comparison with the previous scan, for the "resolved since" line. */
+  changes: Changes;
 }) {
+  const statusCount = (list: readonly string[]) =>
+    list.reduce((n, v) => n + (statuses.find((x) => x.value === v)?.count ?? 0), 0);
   const s = scan.summary;
   const open = actionable(s);
   const blockers = scan.prechecks.filter((p) => p.level === 'blocker');
@@ -79,14 +91,7 @@ export function ScanOverview({
       {otherChecks.length > 0 && (
         <section className={styles.card} aria-labelledby="checks-title">
           <h2 id="checks-title">Readiness checks</h2>
-          <ul className={styles.checks}>
-            {otherChecks.map((p) => (
-              <li key={p.id} className={styles[p.level]}>
-                <strong>{p.title}</strong>
-                <span>{p.message}</span>
-              </li>
-            ))}
-          </ul>
+          <CheckList checks={otherChecks} />
         </section>
       )}
 
@@ -144,6 +149,33 @@ export function ScanOverview({
                 href: `${base}?disposition=${d}`,
               }))}
             />
+            <h2 className={styles.second}>Progress</h2>
+            <BarList
+              label="Findings by status"
+              items={BOARD_COLUMNS.map((c) => ({
+                key: c.id,
+                // The full title is cut off in this narrow card; it stays in the tooltip and accessible name.
+                label: c.id === 'waiting' ? 'Awaiting re-scan' : c.title,
+                text: c.title,
+                value: statusCount(c.statuses),
+                href: `${base}?status=${c.statuses.join(',')}`,
+              }))}
+            />
+            {changes.previousScan && (
+              <p className={styles.progressNote}>
+                {changes.counts.resolved > 0 ? (
+                  <>
+                    {formatNumber(changes.counts.resolved)} resolved and {formatNumber(changes.counts.new)}{' '}
+                    new since scan #{changes.previousScan.number}.{' '}
+                  </>
+                ) : (
+                  <>
+                    {formatNumber(changes.counts.new)} new since scan #{changes.previousScan.number}.{' '}
+                  </>
+                )}
+                <Link href={`${base}/changes`}>See what changed</Link>
+              </p>
+            )}
           </section>
         </div>
       )}

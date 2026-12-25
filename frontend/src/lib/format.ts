@@ -1,4 +1,4 @@
-import type { Certainty, Disposition, ScanStage, ScanStatus, Severity } from '@migrax/contracts';
+import type { ScanStage, ScanStatus } from '@migrax/contracts';
 
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const dateTimeFmt = new Intl.DateTimeFormat('en-GB', {
@@ -28,30 +28,15 @@ export function formatDuration(fromIso: string, toIso: string): string {
   return `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
-export const SEVERITY_LABEL: Record<Severity, string> = {
-  critical: 'Critical',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-};
-export const CERTAINTY_LABEL: Record<Certainty, string> = {
-  confirmed: 'Confirmed',
-  potential: 'Needs review',
-  none: 'No action',
-};
-export const DISPOSITION_LABEL: Record<Disposition, string> = {
-  fix: 'Fix (suggestion available)',
-  manual: 'Fix manually',
-  retire: 'Retire (never used)',
-  none: 'No action',
-};
-/** Short form for tables and charts where the full label would be cut off. */
-export const DISPOSITION_SHORT: Record<Disposition, string> = {
-  fix: 'Fix · suggestion',
-  manual: 'Fix manually',
-  retire: 'Retire',
-  none: 'No action',
-};
+export {
+  CERTAINTY_LABEL,
+  DISPOSITION_LABEL,
+  DISPOSITION_SHORT,
+  FINDING_STATUS_LABEL,
+  OBJECT_TYPE_LABEL,
+  SEVERITY_LABEL,
+} from '@migrax/contracts';
+
 export const STATUS_LABEL: Record<ScanStatus, string> = {
   queued: 'Queued',
   running: 'Running',
@@ -65,19 +50,4 @@ export const STAGE_LABEL: Record<ScanStage, string> = {
   analysing: 'Analysing code and dictionary',
   saving: 'Saving results',
   done: 'Done',
-};
-export const OBJECT_TYPE_LABEL: Record<string, string> = {
-  PROG: 'Program',
-  CLAS: 'Class',
-  INTF: 'Interface',
-  FUGR: 'Function group',
-  TABL: 'Table / structure',
-  DTEL: 'Data element',
-  DOMA: 'Domain',
-  DDLS: 'CDS view',
-  VIEW: 'Dictionary view',
-  TTYP: 'Table type',
-  ENHO: 'Enhancement',
-  TRAN: 'Transaction',
-  OTHER: 'Other',
 };

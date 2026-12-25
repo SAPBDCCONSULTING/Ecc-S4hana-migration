@@ -37,3 +37,13 @@
   padding: var(--space-4);
   border-top: 1px solid var(--color-line);
 }
+
+.notice {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.rounded {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}

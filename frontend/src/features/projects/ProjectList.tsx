@@ -1,5 +1,6 @@
 import type { Project } from '@migrax/contracts';
 import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/Button';
 import styles from './ProjectList.module.css';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -22,6 +23,11 @@ export function ProjectList({
             ? 'Create a project to upload an ECC export and start the assessment.'
             : 'Ask a project lead in your organisation to create one.'}
         </p>
+        {canCreate && (
+          <ButtonLink href="/projects/new" variant="primary">
+            Start a new assessment
+          </ButtonLink>
+        )}
       </div>
     );
   }

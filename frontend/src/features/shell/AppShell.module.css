@@ -104,6 +104,8 @@
 @media (max-width: 860px) {
   .shell {
     grid-template-columns: 1fr;
+    /* Without this, a short page stretches the header row to fill the screen. */
+    grid-template-rows: auto 1fr;
   }
 
   .sidebar {
@@ -132,5 +134,22 @@
 
   .main {
     padding: var(--space-4);
+  }
+}
+
+/* Printing (the report page's "Save as PDF") shows only the page content. */
+@media print {
+  .shell {
+    display: block;
+    min-height: 0;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .main {
+    padding: 0;
+    max-width: none;
   }
 }

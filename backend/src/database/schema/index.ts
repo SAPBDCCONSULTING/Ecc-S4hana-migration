@@ -1,12 +1,17 @@
 import {
+  ACTIVITY_KINDS,
   CERTAINTIES,
   DISPOSITIONS,
+  FINDING_STATUSES,
   type Occurrence,
   type Precheck,
   SCAN_STAGES,
   SCAN_STATUSES,
+  type Inspection,
+  type ScanScope,
   type ScanSummary,
   SEVERITIES,
+  UPLOAD_STATUSES,
 } from '@migrax/contracts';
 import { sql } from 'drizzle-orm';
 import {
@@ -104,6 +109,8 @@ export const projects = pgTable(
     conversionType: conversionTypeEnum('conversion_type').notNull().default('brownfield'),
     targetRelease: text('target_release').notNull(),
     description: text('description'),
+    /** Scope of the last scan started; the default for the next one. Null = everything. */
+    scope: jsonb('scope').$type<ScanScope>(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
@@ -158,6 +165,40 @@ export const catalogueReleases = pgTable(
   (t) => [uniqueIndex('catalogue_releases_hash_unique').on(t.hash)],
 );
 
+export const uploadStatusEnum = pgEnum('upload_status', UPLOAD_STATUSES);
+
+/**
+ * An uploaded export and its quick inspection (pre-checks, packages). Scans start from an upload with a scope.
+ * Files live in S3 under sourceKey/extractKey; uploads never scanned are removed after the retention period.
+ */
+export const uploads = pgTable(
+  'uploads',
+  {
+    id: uuid('id').primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    status: uploadStatusEnum('status').notNull().default('inspecting'),
+    fileName: text('file_name').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    sha256: text('sha256').notNull(),
+    sourceKey: text('source_key').notNull(),
+    extractKey: text('extract_key'),
+    inspection: jsonb('inspection').$type<Inspection>(),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [
+    index('uploads_project_created_idx').on(t.projectId, t.createdAt.desc()),
+    index('uploads_status_updated_idx').on(t.status, t.updatedAt),
+  ],
+);
+
 /** One uploaded export and its assessment run. The export itself lives in S3 under sourceKey. */
 export const scans = pgTable(
   'scans',
@@ -180,6 +221,8 @@ export const scans = pgTable(
     sourceSha256: text('source_sha256').notNull(),
     sourceKey: text('source_key').notNull(),
     extractKey: text('extract_key'),
+    uploadId: uuid('upload_id').references(() => uploads.id, { onDelete: 'set null' }),
+    scope: jsonb('scope').$type<ScanScope>(),
     targetRelease: text('target_release').notNull(),
     catalogueReleaseId: uuid('catalogue_release_id').references(() => catalogueReleases.id),
     engineVersion: text('engine_version'),
@@ -205,6 +248,7 @@ export const scans = pgTable(
       .on(t.projectId)
       .where(sql`${t.status} in ('queued', 'running')`),
     index('scans_project_created_idx').on(t.projectId, t.createdAt.desc(), t.id.desc()),
+    index('scans_upload_idx').on(t.uploadId),
     index('scans_active_idx')
       .on(t.status, t.updatedAt)
       .where(sql`${t.status} in ('queued', 'running')`),
@@ -296,4 +340,71 @@ export const findings = pgTable(
     index('findings_scan_rule_idx').on(t.scanId, t.ruleId, t.id),
     index('findings_object_idx').on(t.objectId),
   ],
+);
+
+export const findingStatusEnum = pgEnum('finding_status', FINDING_STATUSES);
+export const activityKindEnum = pgEnum('activity_kind', ACTIVITY_KINDS);
+
+/**
+ * The project's decision on one finding, keyed by fingerprint (rule + object), so it carries over to later
+ * scans. Created on the first action; a finding without a row is "open". Rule, object and title are copied in
+ * so verified findings (absent from the latest scan) can still be listed.
+ */
+export const findingDecisions = pgTable(
+  'finding_decisions',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    fingerprint: text('fingerprint').notNull(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    status: findingStatusEnum('status').notNull().default('open'),
+    assigneeId: uuid('assignee_id').references(() => users.id, { onDelete: 'set null' }),
+    reason: text('reason'),
+    ruleId: text('rule_id').notNull(),
+    objectKey: text('object_key').notNull(),
+    objectType: text('object_type').notNull(),
+    package: text('package').notNull(),
+    title: text('title').notNull(),
+    severity: severityEnum('severity').notNull(),
+    lastFindingId: uuid('last_finding_id').references(() => findings.id, { onDelete: 'set null' }),
+    lastSeenScanId: uuid('last_seen_scan_id').references(() => scans.id, { onDelete: 'set null' }),
+    /** When the current status was set; a re-scan compares it with the upload time. */
+    statusChangedAt: timestamp('status_changed_at', { withTimezone: true }).notNull().defaultNow(),
+    version: integer('version').notNull().default(1),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.fingerprint] }),
+    index('finding_decisions_project_status_idx').on(t.projectId, t.status),
+    index('finding_decisions_assignee_idx').on(t.assigneeId),
+  ],
+);
+
+/** Append-only history of a finding's decision: status changes, assignments and comments. */
+export const findingActivity = pgTable(
+  'finding_activity',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    fingerprint: text('fingerprint').notNull(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    kind: activityKindEnum('kind').notNull(),
+    /** null = the system (re-scan). */
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    fromStatus: findingStatusEnum('from_status'),
+    toStatus: findingStatusEnum('to_status'),
+    assigneeId: uuid('assignee_id').references(() => users.id, { onDelete: 'set null' }),
+    body: text('body'),
+    scanId: uuid('scan_id').references(() => scans.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('finding_activity_finding_idx').on(t.projectId, t.fingerprint, t.createdAt)],
 );

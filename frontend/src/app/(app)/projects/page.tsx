@@ -1,7 +1,7 @@
 import type { CurrentUser, Project } from '@migrax/contracts';
 import type { Metadata } from 'next';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { NewProjectDialog } from '@/features/projects/NewProjectDialog';
+import { ButtonLink } from '@/components/ui/Button';
 import { ProjectList } from '@/features/projects/ProjectList';
 import { apiGet } from '@/lib/api-server';
 
@@ -19,7 +19,13 @@ export default async function ProjectsPage() {
       <PageHeader
         title="Projects"
         description="Each project assesses one ECC system for conversion to S/4HANA."
-        actions={creatableOrgs.length > 0 && <NewProjectDialog organizations={creatableOrgs} />}
+        actions={
+          creatableOrgs.length > 0 && (
+            <ButtonLink href="/projects/new" variant="primary">
+              New project
+            </ButtonLink>
+          )
+        }
       />
       <ProjectList
         projects={page.items}

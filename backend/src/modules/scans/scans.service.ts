@@ -1,22 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { ListScansQuery, Role, Scan, UploadLimits } from '@migrax/contracts';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import type { ListScansQuery, Role, Scan, StartScan } from '@migrax/contracts';
 import type { Queue } from 'bullmq';
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
-import type { FastifyRequest } from 'fastify';
 import { DatabaseError } from 'pg';
 import { z } from 'zod';
-import { Errors } from '../../common/errors';
+import { AppError, Errors } from '../../common/errors';
 import { decodeJsonCursor, encodeJsonCursor } from '../../common/json-cursor';
-import { ENV, type Env } from '../../config/config.module';
 import { DB, type Database } from '../../database/database.module';
 import { catalogueReleases, projects, scans, users } from '../../database/schema';
 import { AuditService } from '../audit/audit.service';
-import { MembershipsService } from '../organizations/memberships.service';
-import { StorageService } from '../storage/storage.service';
+import { AccessService } from './access.service';
 import { scanToDto } from './scan-dto';
 import { enqueueScan, SCAN_QUEUE, type ScanJobData } from './scan-queue';
-import { readExtract, safeFileName, storeExport, type StoredExport, UploadErrors } from './upload';
+import { UploadsService } from './uploads.service';
 
 type ScanRow = typeof scans.$inferSelect;
 
@@ -39,46 +36,15 @@ export class ScansService {
 
   constructor(
     @Inject(DB) private readonly db: Database,
-    @Inject(ENV) private readonly env: Env,
     @Inject(SCAN_QUEUE) private readonly queue: Queue<ScanJobData>,
-    private readonly memberships: MembershipsService,
-    private readonly storage: StorageService,
+    private readonly accessService: AccessService,
+    private readonly uploads: UploadsService,
     private readonly audit: AuditService,
   ) {}
 
-  limits(): UploadLimits {
-    return {
-      maxExportBytes: this.env.UPLOAD_MAX_MB * 1024 * 1024,
-      maxExtractBytes: this.env.EXTRACT_MAX_MB * 1024 * 1024,
-    };
-  }
-
   /** Loads a scan the user may see; a scan in a foreign organisation is reported as not found. */
-  async access(userId: string, scanId: string, minimum: Role = 'viewer'): Promise<ScanRow> {
-    const [row] = await this.db.select().from(scans).where(eq(scans.id, scanId)).limit(1);
-    if (!row) throw Errors.notFound('Scan');
-    try {
-      await this.memberships.require(userId, row.organizationId, minimum);
-    } catch (err) {
-      if (minimum !== 'viewer' && (err as { code?: string }).code === 'FORBIDDEN') throw err;
-      throw Errors.notFound('Scan');
-    }
-    return row;
-  }
-
-  private async projectFor(userId: string, projectId: string, minimum: Role) {
-    const [project] = await this.db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-    if (!project) throw Errors.notFound('Project');
-    try {
-      await this.memberships.require(userId, project.organizationId, minimum);
-    } catch (err) {
-      if ((err as { code?: string }).code === 'FORBIDDEN') {
-        // Members with a lower role may know the project exists; tell them why they cannot act.
-        throw err;
-      }
-      throw Errors.notFound('Project');
-    }
-    return project;
+  access(userId: string, scanId: string, minimum: Role = 'viewer'): Promise<ScanRow> {
+    return this.accessService.scan(userId, scanId, minimum);
   }
 
   private async hasActiveScan(projectId: string): Promise<boolean> {
@@ -91,55 +57,51 @@ export class ScansService {
   }
 
   /**
-   * Receives a multipart upload (field "export": ZIP, optional field "extract": extract.json), stores it in S3,
-   * creates the scan and queues it. Any stored file is removed again if the request fails.
+   * Starts a scan of an inspected upload with the chosen scope. The scope must select at least one object,
+   * and blocking pre-checks must be acknowledged. The scope is saved on the project for the next scan.
    */
-  async createFromUpload(userId: string, projectId: string, request: FastifyRequest): Promise<Scan> {
-    if (!request.isMultipart()) throw UploadErrors.notMultipart();
-    const project = await this.projectFor(userId, projectId, 'developer');
-    const limits = this.limits();
-    const declared = Number(request.headers['content-length'] ?? 0);
-    if (declared > limits.maxExportBytes + limits.maxExtractBytes + 64 * 1024) {
-      throw UploadErrors.tooLarge('upload', limits.maxExportBytes);
+  async start(userId: string, projectId: string, body: StartScan): Promise<Scan> {
+    const project = await this.accessService.project(userId, projectId, 'developer');
+    const upload = await this.uploads.row(userId, body.uploadId, 'developer');
+    if (upload.projectId !== projectId) throw Errors.notFound('Upload');
+    if (upload.status !== 'ready' || !upload.inspection) {
+      throw Errors.conflict(
+        upload.status === 'failed' ? 'UPLOAD_FAILED' : 'UPLOAD_NOT_READY',
+        upload.status === 'failed'
+          ? 'This upload could not be read. Upload the export again.'
+          : 'The upload is still being checked. Try again in a moment.',
+      );
     }
-    // Fail before receiving the bytes when a scan is already running; the unique index below still decides races.
+    if (await this.uploads.nearExpiry(upload)) {
+      throw Errors.conflict('UPLOAD_EXPIRED', 'This upload has expired. Upload the export again.');
+    }
+    const inspection = upload.inspection;
+    // Very large package lists are not offered for selection, so such an export is always scanned whole.
+    const scope = inspection.packagesTruncated ? { ...body.scope, packages: null } : body.scope;
+    const objectsInScope = inspection.packagesTruncated
+      ? scope.groups.reduce((n, g) => n + inspection.groups[g], 0)
+      : inspection.packages
+          .filter((p) => scope.packages === null || scope.packages.includes(p.name))
+          .reduce((sum, p) => sum + scope.groups.reduce((n, g) => n + p.groups[g], 0), 0);
+    if (objectsInScope === 0) {
+      throw new AppError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'SCOPE_EMPTY',
+        'The selected packages and object types contain no objects. Widen the scope.',
+      );
+    }
+    const blockers = inspection.prechecks.filter((p) => p.level === 'blocker' && p.id !== 'PRE-EMPTY-001');
+    if (blockers.length > 0 && !body.acknowledgeBlockers) {
+      throw Errors.conflict(
+        'PRECHECKS_NOT_ACKNOWLEDGED',
+        `The export has ${blockers.length === 1 ? 'a blocking pre-check' : `${blockers.length} blocking pre-checks`} (${blockers.map((b) => b.title).join('; ')}). Confirm that you want to assess it anyway.`,
+      );
+    }
+    // Fail fast with a clear message; the partial unique index still decides concurrent starts.
     if (await this.hasActiveScan(projectId)) throw activeScanConflict();
 
     const scanId = randomUUID();
-    const prefix = `orgs/${project.organizationId}/projects/${projectId}/scans/${scanId}`;
-    const stored: string[] = [];
-    let exportFile: (StoredExport & { fileName: string }) | undefined;
-    let extractKey: string | null = null;
-
     try {
-      for await (const part of request.parts()) {
-        if (part.type !== 'file') {
-          throw Errors.validation([{ path: part.fieldname, message: 'Unexpected field' }]);
-        }
-        if (part.fieldname === 'export' && !exportFile) {
-          const key = `${prefix}/export.zip`;
-          const saved = await storeExport(this.storage, part.file, key, limits.maxExportBytes);
-          stored.push(key);
-          exportFile = { ...saved, fileName: safeFileName(part.filename) };
-        } else if (part.fieldname === 'extract' && !extractKey) {
-          const buffer = await readExtract(part.file, limits.maxExtractBytes);
-          const key = `${prefix}/extract.json`;
-          await this.storage.putBuffer(key, buffer, 'application/json');
-          stored.push(key);
-          extractKey = key;
-        } else {
-          part.file.resume();
-          throw Errors.validation([
-            {
-              path: part.fieldname,
-              message: 'Unexpected or repeated file field (use "export" and "extract")',
-            },
-          ]);
-        }
-      }
-      if (!exportFile) throw Errors.validation([{ path: 'export', message: 'The export ZIP is required' }]);
-
-      const created = exportFile;
       const row = await this.db.transaction(async (tx) => {
         const [next] = await tx
           .select({ n: sql<number>`coalesce(max(${scans.number}), 0) + 1` })
@@ -152,16 +114,19 @@ export class ScansService {
             projectId,
             organizationId: project.organizationId,
             number: Number(next?.n ?? 1),
-            sourceFileName: created.fileName,
-            sourceSizeBytes: created.sizeBytes,
-            sourceSha256: created.sha256,
-            sourceKey: created.key,
-            extractKey,
+            sourceFileName: upload.fileName,
+            sourceSizeBytes: upload.sizeBytes,
+            sourceSha256: upload.sha256,
+            sourceKey: upload.sourceKey,
+            extractKey: upload.extractKey,
+            uploadId: upload.id,
+            scope,
             targetRelease: project.targetRelease,
             createdBy: userId,
           })
           .returning();
         if (!inserted) throw new Error('Insert returned no row');
+        await tx.update(projects).set({ scope }).where(eq(projects.id, projectId));
         await this.audit.record(
           {
             organizationId: project.organizationId,
@@ -171,16 +136,18 @@ export class ScansService {
             entityId: scanId,
             data: {
               projectId,
-              fileName: created.fileName,
-              sizeBytes: created.sizeBytes,
-              sha256: created.sha256,
+              uploadId: upload.id,
+              fileName: upload.fileName,
+              sha256: upload.sha256,
+              scope,
+              objectsInScope,
+              ...(blockers.length ? { acknowledgedBlockers: blockers.map((b) => b.id) } : {}),
             },
           },
           tx,
         );
         return inserted;
       });
-
       // If Redis is down the scan stays queued; the worker's reconciler queues it once Redis is back.
       await enqueueScan(this.queue, scanId).catch((err: unknown) =>
         this.log.warn(
@@ -190,7 +157,6 @@ export class ScansService {
       );
       return this.toDto(row);
     } catch (err) {
-      await Promise.allSettled(stored.map((key) => this.storage.delete(key)));
       if (isUniqueViolation(err)) throw activeScanConflict();
       throw err;
     }
@@ -201,7 +167,7 @@ export class ScansService {
     projectId: string,
     query: ListScansQuery,
   ): Promise<{ items: Scan[]; nextCursor: string | null }> {
-    await this.projectFor(userId, projectId, 'viewer');
+    await this.accessService.project(userId, projectId, 'viewer');
     const cursor = decodeJsonCursor(query.cursor, scanCursor);
     const rows = await this.db
       .select({

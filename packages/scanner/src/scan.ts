@@ -1,4 +1,10 @@
-import { parseExport, parseFiles, type ParsedExport, type ParseWarning } from '@migrax/abap-parser';
+import {
+  type ExportScope,
+  parseExport,
+  parseFiles,
+  type ParsedExport,
+  type ParseWarning,
+} from '@migrax/abap-parser';
 import {
   type CatalogueLoadResult,
   dependents,
@@ -22,6 +28,8 @@ export interface ScanRequest {
   /** Folders of two imported reference dictionaries (see @migrax/sap-dictionary). Optional. */
   dictionary?: { sourceDir: string; targetDir: string };
   targetRelease?: string;
+  /** Only these packages and object groups are analysed; omitted means everything in the export. */
+  scope?: ExportScope;
   engine?: Pick<EngineOptions, 'scoring' | 'customHandlers'>;
 }
 
@@ -89,7 +97,10 @@ export async function scan(request: ScanRequest): Promise<ScanReport> {
     );
   }
   const t0 = performance.now();
-  const parseOptions = request.extract === undefined ? {} : { extract: request.extract };
+  const parseOptions = {
+    ...(request.extract === undefined ? {} : { extract: request.extract }),
+    ...(request.scope ? { scope: request.scope } : {}),
+  };
   const parsed =
     'zip' in request.input
       ? parseExport(request.input.zip, parseOptions)

@@ -1,6 +1,6 @@
 'use client';
 
-import type { Scan, UploadLimits } from '@migrax/contracts';
+import type { Upload, UploadLimits } from '@migrax/contracts';
 import { useRouter } from 'next/navigation';
 import { type DragEvent, useId, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/Alert';
@@ -28,8 +28,9 @@ function checkExtract(file: File, limits: UploadLimits): string | undefined {
 }
 
 /**
- * Upload of an abapGit export (required) and extract.json (optional). Files are checked here first so a wrong
- * file fails instantly instead of after a long upload; the server checks everything again.
+ * Setup step 2: upload of an abapGit export (required) and extract.json (optional). Files are checked here first
+ * so a wrong file fails instantly instead of after a long upload; the server checks everything again. The upload
+ * is then inspected (pre-checks) before anything is scanned.
  */
 export function UploadExport({
   projectId,
@@ -83,13 +84,13 @@ export function UploadExport({
     setError(null);
     setProgress(0);
     try {
-      const scan = await uploadWithProgress<Scan>(
-        `/projects/${projectId}/scans`,
+      const upload = await uploadWithProgress<Upload>(
+        `/projects/${projectId}/uploads`,
         form,
         setProgress,
         abort.current.signal,
       );
-      router.push(`/scans/${scan.id}`);
+      router.push(`/projects/${projectId}/scans/new?upload=${upload.id}`);
     } catch (err) {
       setProgress(null);
       if (err instanceof ApiRequestError) {
@@ -106,11 +107,12 @@ export function UploadExport({
   return (
     <section className={styles.panel} aria-labelledby={`${hintId}-title`}>
       <h2 id={`${hintId}-title`} className={styles.title}>
-        Start a scan
+        Upload the export
       </h2>
       <p className={styles.lead} id={hintId}>
         Upload the abapGit offline export (ZIP) of your custom packages. Add <code>extract.json</code> from
         the Migrax collector for system facts and usage data; without it, unused code cannot be identified.
+        The export is checked first; you choose what to scan in the next steps.
       </p>
 
       {disabledReason ? (
@@ -209,7 +211,7 @@ export function UploadExport({
           )}
 
           {error && (
-            <Alert title="The scan could not be started">
+            <Alert title="The export could not be uploaded">
               {error.message}
               {error.details.length > 0 && (
                 <ul className={styles.details}>
@@ -236,7 +238,7 @@ export function UploadExport({
               <span className={styles.progressText} aria-live="polite">
                 {progress !== null && progress < 1
                   ? `Uploading… ${Math.round(progress * 100)}%`
-                  : 'Checking the export…'}
+                  : 'Finishing the upload…'}
               </span>
             </div>
           )}
@@ -248,7 +250,7 @@ export function UploadExport({
               </Button>
             ) : (
               <Button type="button" variant="primary" disabled={!ready} onClick={start}>
-                Upload and scan
+                Upload and check
               </Button>
             )}
           </div>

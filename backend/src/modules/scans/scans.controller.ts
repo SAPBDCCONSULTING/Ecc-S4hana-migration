@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type Finding,
@@ -14,15 +14,19 @@ import {
   listScansQuerySchema,
   type Scan,
   type ScanObjectDetail,
+  type StartScan,
+  startScanSchema,
+  type Upload,
   type UploadLimits,
 } from '@migrax/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { ApiZodQuery, ZodPipe } from '../../common/zod';
+import { ApiZodBody, ApiZodQuery, ZodPipe } from '../../common/zod';
 import { CurrentUser } from '../identity/auth.decorators';
 import type { SessionUser } from '../identity/sessions.service';
 import { FindingsService } from './findings.service';
 import { ScansService } from './scans.service';
+import { UploadsService } from './uploads.service';
 
 const facetsQuerySchema = z.object({
   includeInfo: z
@@ -36,29 +40,54 @@ const facetsQuerySchema = z.object({
 export class ScansController {
   constructor(
     private readonly scans: ScansService,
+    private readonly uploads: UploadsService,
     private readonly findings: FindingsService,
   ) {}
 
   @Get('system/upload-limits')
   @ApiOperation({ summary: 'Upload size limits enforced by the server' })
   limits(): UploadLimits {
-    return this.scans.limits();
+    return this.uploads.limits();
   }
 
-  @Post('projects/:projectId/scans')
+  @Post('projects/:projectId/uploads')
   @ApiOperation({
-    summary: 'Upload an export and start a scan (role developer or higher)',
+    summary: 'Upload an export for inspection (role developer or higher)',
     description:
-      'multipart/form-data with file field "export" (abapGit offline ZIP) and optional file field "extract" (extract.json). Returns 202 with the queued scan.',
+      'multipart/form-data with file field "export" (abapGit offline ZIP) and optional file field "extract" (extract.json). Returns 202; poll the upload until its status is "ready", then start a scan with a scope.',
   })
   @ApiConsumes('multipart/form-data')
-  async create(
+  async upload(
     @CurrentUser() user: SessionUser,
     @Param('projectId', new ParseUUIDPipe()) projectId: string,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<Upload> {
+    const upload = await this.uploads.create(user.userId, projectId, request);
+    void reply.status(202).header('Location', `/api/v1/uploads/${upload.id}`);
+    return upload;
+  }
+
+  @Get('uploads/:id')
+  @ApiOperation({ summary: 'An upload with its inspection: pre-checks, packages and object types' })
+  getUpload(@CurrentUser() user: SessionUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<Upload> {
+    return this.uploads.get(user.userId, id);
+  }
+
+  @Post('projects/:projectId/scans')
+  @ApiOperation({
+    summary: 'Start a scan of an inspected upload with a scope (role developer or higher)',
+    description:
+      'Returns 202 with the queued scan. 409 SCAN_ALREADY_ACTIVE, UPLOAD_NOT_READY or PRECHECKS_NOT_ACKNOWLEDGED; 422 SCOPE_EMPTY.',
+  })
+  @ApiZodBody(startScanSchema)
+  async create(
+    @CurrentUser() user: SessionUser,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Body(new ZodPipe(startScanSchema)) body: StartScan,
+    @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<Scan> {
-    const scan = await this.scans.createFromUpload(user.userId, projectId, request);
+    const scan = await this.scans.start(user.userId, projectId, body);
     void reply.status(202).header('Location', `/api/v1/scans/${scan.id}`);
     return scan;
   }

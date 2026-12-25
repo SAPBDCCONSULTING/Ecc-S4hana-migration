@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { scanScopeSchema } from './scope';
 
 export const CONVERSION_TYPES = ['brownfield'] as const;
 
@@ -12,6 +13,8 @@ export const projectSchema = z.object({
   conversionType: z.enum(CONVERSION_TYPES),
   targetRelease: z.enum(TARGET_RELEASES),
   description: z.string().nullable(),
+  /** The scope of the last scan started, offered again for the next one. */
+  scope: scanScopeSchema.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

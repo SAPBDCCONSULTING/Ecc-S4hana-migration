@@ -14,8 +14,8 @@ npm run setup     # creates .env, starts Postgres/Valkey/S3 containers, builds p
 npm run dev       # API on :4000, scan worker, web on :3000, packages rebuilt on change
 ```
 
-Then open a project, upload an abapGit export ZIP (try `npm run sample:zip`, then
-`samples/out/demo-export.zip`) and follow the scan to its findings.
+Then choose **New project**: name it, upload an abapGit export ZIP (try `npm run sample:zip`, then
+`samples/out/demo-export.zip`), review the pre-checks, pick the scope and follow the scan to its findings.
 
 - Web app: http://localhost:3000 (sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`;
   defaults `admin@example.com` / `ChangeMe-Local-123`, local only)
@@ -67,18 +67,44 @@ API refuses to start otherwise), use real S3, and keep secrets in the platform's
 
 ## How a scan runs
 
-1. The browser uploads the export (and optional `extract.json`) to `POST /api/v1/projects/:id/scans`. The API
-   streams it to S3 while checking the ZIP signature, size (`UPLOAD_MAX_MB`, `EXTRACT_MAX_MB`) and SHA-256, then
-   answers `202` with the scan. One scan can be active per project.
-2. A BullMQ job (id = scan id) is picked up by the worker, which runs the analysis in a worker thread with a time
-   limit (`SCAN_TIMEOUT_MINUTES`) and a memory limit (`SCAN_MAX_HEAP_MB`), and saves findings and objects in one
-   transaction. Cancelling, retries after a crash and a reconciler for lost jobs are built in.
-3. Reference dictionaries (`DICTIONARY_DIR`, see `dictionary:import`) are optional: without them the dictionary
+1. **Upload.** The browser sends the export (and optional `extract.json`) to `POST /api/v1/projects/:id/uploads`.
+   The API streams it to S3 while checking the ZIP signature, size (`UPLOAD_MAX_MB`, `EXTRACT_MAX_MB`) and
+   SHA-256, and answers `202` with the upload.
+2. **Inspection.** A small job on the `inspections` queue reads only the file names, `extract.json` and package
+   files (no ABAP parsing, milliseconds even for large exports) and stores the pre-checks (Unicode, database,
+   usage data, empty export) and the packages and object types found. The wizard polls `GET /api/v1/uploads/:id`.
+3. **Scope and start.** `POST /api/v1/projects/:id/scans` with `{ uploadId, scope: { packages | null, groups },
+   acknowledgeBlockers }`. An empty scope is refused (422), blocking pre-checks must be acknowledged (409), and
+   one scan can be active per project (409). The scope is saved on the project for the next scan, and the same
+   upload can be scanned again with another scope.
+4. **Analysis.** A BullMQ job (id = scan id) is picked up by the worker, which analyses only the objects in scope
+   in a worker thread with a time limit (`SCAN_TIMEOUT_MINUTES`) and a memory limit (`SCAN_MAX_HEAP_MB`), and
+   saves findings and objects in one transaction. Cancelling, retries after a crash and a reconciler for lost
+   jobs are built in.
+5. Reference dictionaries (`DICTIONARY_DIR`, see `dictionary:import`) are optional: without them the dictionary
    comparison rules are skipped and the scan says so.
 
-Uploads go through a streaming route handler in the web app (`frontend/src/app/api/v1/projects/[projectId]/scans`),
+Uploads that are never scanned are deleted with their files after `UPLOAD_RETENTION_HOURS` (default 72);
+uploads used by a scan are kept.
+
+Uploads go through a streaming route handler in the web app (`frontend/src/app/api/v1/projects/[projectId]/uploads`),
 because the generic `/api` rewrite buffers request bodies and cuts them at 10 MB. A reverse proxy in front of
 production can route `/api` straight to the API instead.
+
+## Finding workflow and reports
+
+- Status, owner and comments belong to the project, keyed by the finding's fingerprint (rule + object), so a
+  decision made on one scan shows on every scan of that project. Developers, leads and admins can change them;
+  viewers can only read. The rules are in `packages/contracts/src/workflow.ts`.
+- **Verified** is never set by hand. When a scan finishes, the worker applies it to the project's decisions in
+  the same transaction: a finding that is gone becomes Verified, a Verified finding that is found again reopens,
+  and a Fixed finding still found in an export uploaded after it was marked fixed reopens. It only concludes for
+  what the new scan covered (the rule ran, the object type and package were in scope, the package was in the
+  export), so a narrower scan never closes anything outside its scope.
+- `GET /api/v1/scans/:id/changes?kind=new|resolved` compares a scan with the project's previous successful one.
+- `GET /api/v1/scans/:id/report?format=csv|xlsx` takes the same filters as the findings list. CSV cells that a
+  spreadsheet would read as a formula are prefixed with an apostrophe. The printable report page
+  (`/scans/:id/report`) is for "Save as PDF" in the browser.
 
 ## Security notes
 

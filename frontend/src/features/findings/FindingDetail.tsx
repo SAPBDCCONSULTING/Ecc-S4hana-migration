@@ -1,5 +1,6 @@
 import type { Disposition, Finding, Occurrence } from '@migrax/contracts';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { SeverityLabel } from '@/components/ui/SeverityLabel';
 import {
@@ -150,7 +151,19 @@ export function FindingBadges({ finding }: { finding: Finding }) {
   );
 }
 
-export function FindingDetail({ finding: f }: { finding: Finding }) {
+/**
+ * `status` goes at the top of the side column (first on narrow screens, where the side column moves below
+ * the content) and `activity` at the end of the main column.
+ */
+export function FindingDetail({
+  finding: f,
+  status,
+  activity,
+}: {
+  finding: Finding;
+  status?: ReactNode;
+  activity?: ReactNode;
+}) {
   const source = safeUrl(f.source.url);
   const first = f.occurrences.slice(0, SHOWN_FIRST);
   const rest = f.occurrences.slice(SHOWN_FIRST);
@@ -165,6 +178,7 @@ export function FindingDetail({ finding: f }: { finding: Finding }) {
 
   return (
     <div className={styles.layout}>
+      {status && <div className={styles.status}>{status}</div>}
       <div className={styles.main}>
         <section className={styles.card} aria-labelledby="what-title">
           <h2 id="what-title">What changed in S/4HANA</h2>
@@ -241,6 +255,7 @@ export function FindingDetail({ finding: f }: { finding: Finding }) {
             </>
           )}
         </section>
+        {activity}
       </div>
 
       <aside className={styles.side} aria-label="Finding facts">

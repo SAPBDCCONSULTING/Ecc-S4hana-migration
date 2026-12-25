@@ -102,6 +102,7 @@ export class ScanProcessor {
           catalogueDir: this.env.CATALOGUE_DIR,
           ...(dictionary ? { dictionary } : {}),
           targetRelease: claimed.targetRelease,
+          scope: claimed.scope ?? null,
         },
         {
           timeoutMs: this.env.SCAN_TIMEOUT_MINUTES * 60_000,
@@ -117,7 +118,7 @@ export class ScanProcessor {
       }
 
       await this.setStage(scanId, 'saving', 85);
-      const saved = await this.persistence.saveResult(scanId, result.report, result.rules, {
+      const saved = await this.persistence.saveResult(scanId, result.report, result.rules, result.rulesRun, {
         downloadMs,
         totalMs: Date.now() - started,
       });

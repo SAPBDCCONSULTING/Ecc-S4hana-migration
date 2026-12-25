@@ -1,4 +1,4 @@
-import type { Finding, FindingListItem, Scan, ScanObject } from '@migrax/contracts';
+import type { Finding, FindingListItem, FindingStatus, Scan, ScanObject, Workflow } from '@migrax/contracts';
 import type { findings, scanObjects, scans } from '../../database/schema';
 
 type ScanRow = typeof scans.$inferSelect;
@@ -24,8 +24,10 @@ export function scanToDto(
     sourceSizeBytes: row.sourceSizeBytes,
     sourceSha256: row.sourceSha256,
     hasSeparateExtract: row.extractKey !== null,
+    uploadId: row.uploadId,
     targetRelease: row.targetRelease,
     rootPackage: row.rootPackage,
+    scope: row.scope ?? null,
     system: (row.system as Scan['system']) ?? null,
     summary: row.summary ?? null,
     prechecks: row.prechecks,
@@ -40,7 +42,15 @@ export function scanToDto(
   };
 }
 
-export function findingToListItem(row: FindingRow): FindingListItem {
+/** The decision columns joined onto a finding (all null when nobody has acted on it yet). */
+export interface DecisionJoin {
+  status: FindingStatus | null;
+  assigneeId: string | null;
+  assigneeName: string | null;
+}
+
+export function findingToListItem(row: FindingRow, decision?: DecisionJoin | null): FindingListItem {
+  const hasWorkflow = row.certainty !== 'none';
   return {
     id: row.id,
     ruleId: row.ruleId,
@@ -58,12 +68,21 @@ export function findingToListItem(row: FindingRow): FindingListItem {
     effortHours: row.effortHours,
     occurrenceCount: row.occurrenceCount,
     targets: row.targets,
+    status: hasWorkflow ? (decision?.status ?? 'open') : null,
+    assignee:
+      hasWorkflow && decision?.assigneeId
+        ? { id: decision.assigneeId, name: decision.assigneeName ?? '' }
+        : null,
   };
 }
 
-export function findingToDto(row: FindingRow): Finding {
+export function findingToDto(row: FindingRow, workflow: Workflow): Finding {
   return {
-    ...findingToListItem(row),
+    ...findingToListItem(row, {
+      status: workflow.status,
+      assigneeId: workflow.assignee?.id ?? null,
+      assigneeName: workflow.assignee?.name ?? null,
+    }),
     scanId: row.scanId,
     fingerprint: row.fingerprint,
     ruleVersion: row.ruleVersion,
@@ -74,6 +93,7 @@ export function findingToDto(row: FindingRow): Finding {
     usage: row.usage ?? null,
     fix: row.fix,
     source: row.source,
+    workflow,
   };
 }
 

@@ -42,5 +42,10 @@ export function useCursorPages<T extends { id: string }>(
     }
   }
 
-  return { items, cursor, loading, error, loadMore };
+  /** Changes loaded rows in place (for example after a bulk update), without reloading. */
+  function updateItems(update: (item: T) => T) {
+    setItems((prev) => prev.map(update));
+  }
+
+  return { items, cursor, loading, error, loadMore, updateItems };
 }

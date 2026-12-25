@@ -4,7 +4,7 @@
  */
 import { parentPort, workerData } from 'node:worker_threads';
 import { ZipRejected } from '@migrax/abap-parser';
-import { loadCatalogue } from '@migrax/rule-engine';
+import { loadCatalogue, rulesInEffect } from '@migrax/rule-engine';
 import { scan } from '@migrax/scanner';
 import type { ThreadInput, ThreadMessage } from './scan-thread.types';
 
@@ -26,6 +26,7 @@ async function run(input: ThreadInput): Promise<ThreadMessage> {
       catalogue,
       ...(input.dictionary ? { dictionary: input.dictionary } : {}),
       targetRelease: input.targetRelease,
+      ...(input.scope ? { scope: input.scope } : {}),
     });
     const rules = catalogue.rules.map((r) => ({
       id: r.id,
@@ -36,7 +37,11 @@ async function run(input: ThreadInput): Promise<ThreadMessage> {
       certainty: r.certainty,
       status: r.status,
     }));
-    return { ok: true, report, rules };
+    const rulesRun = rulesInEffect(catalogue.rules, {
+      targetRelease: input.targetRelease,
+      dictionary: report.meta.dictionary !== null,
+    });
+    return { ok: true, report, rules, rulesRun };
   } catch (err) {
     if (err instanceof ZipRejected) return { ok: false, code: 'INVALID_EXPORT', message: err.message };
     return {

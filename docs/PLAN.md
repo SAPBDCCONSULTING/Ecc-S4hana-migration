@@ -68,7 +68,7 @@ Ecc-S4Hana-AI-tool/
 | Frontend | Next.js 16 App Router, React 19, CSS Modules + `tokens.css`, Radix primitives (`radix-ui`), TanStack Table 9 + TanStack Virtual |
 | ABAP parsing | `@abaplint/core` (MIT) |
 | AI | OpenAI API behind an `AiProvider` interface; opt-in per project |
-| Spreadsheets | `exceljs` streaming reader for dictionary imports |
+| Spreadsheets | Small `fflate`-based reader (dictionary imports) and streaming writer (Excel reports); no exceljs |
 | Tests | Vitest, only for the rule engine, scoring, workflow state machine and parser fixtures |
 
 Package scope: `@migrax/*` (product name Migrax AI, taken from the earlier project folder name; easy to rename).
@@ -158,19 +158,23 @@ Each phase ends runnable and is verified before the next starts. Status: ☐ not
 - ☑ API: upload limits, create/list/get/cancel scans, findings list (filters, keyset pages, total on first page), facets, finding detail, objects list and detail; audit entries
 - Verified: 50 API checks plus edge runs (cancel queued/running, worker killed mid-scan, timeout, Redis down during upload, foreign org, viewer role, size limits, corrupt and path-traversal ZIPs, parallel uploads).
 
-### Phase 3: Frontend screens ◐
+### Phase 3: Frontend screens ☑ (2026-12-24)
 - ☑ Project page with drag-and-drop upload (type/size checks, progress, cancel) and scan list; scan page with live progress and cancel, failure and cancelled states, overview (tiles, retire callout, fix-first list, severity and action bars), findings table (filters in the URL, debounced search, facet counts, sort, show more), scan details
 - ☑ Objects tab, finding detail (current vs suggested code, replacements, impact, source), object detail (fields, uses/used by, findings); loading skeletons; not-found for unknown, foreign and malformed ids
 - ☑ Impact map tab: pick an SAP change, see the objects that need work and everything that depends on them (server-rendered SVG plus a table; capped at 300 objects / 6 steps, with a note when cut)
 - ☑ ECC vs S/4HANA comparison on dictionary findings (removed table, removed field, changed data element), stored with each occurrence
-- ☐ Not yet: new-project wizard with pre-checks and scope (root package), findings board view (needs the phase 4 status workflow), list virtualisation beyond "show more"
+- ☑ Setup wizard: project → upload → quick inspection with pre-checks (system facts, Unicode, database, usage data, empty export) → scope (object types and packages, with counts; saved on the project) → scan. Blocking pre-checks need an acknowledgement; uploads never scanned are removed after `UPLOAD_RETENTION_HOURS`; a failed scan can be re-run from the same upload
+- Moved: findings board view to phase 4 (needs the status workflow). Deferred: list virtualisation (decided, see CLAUDE.md)
 - Verified in headless Chrome: 48-step walk-through (upload → progress → overview → filters → details → objects, bad file type, corrupt export, 16.8 MB upload, cancel, active-scan lock, viewer, foreign/malformed ids, 375 px width, console errors).
+- Wizard verified: 51 API checks (inspection counts and pre-checks, scope validation and normalisation, scoped scan results, saved scope, blockers and acknowledgement, corrupt and path-traversal ZIPs, parallel starts, viewer, foreign project, retention clean-up and expiry guard) and a 37-step browser walk-through (all steps, saved scope on re-scan, blocker gate, active-scan lock, failed/missing uploads, viewer, 375 px).
 
-### Phase 4: Workflow and verification ☐
-- Status workflow (state machine), assignment, bulk actions, comments, audit log
-- Re-scan comparison, decision carry-over, Verified status
-- Reports: CSV, Excel, PDF
-- Done when: scan → decide → re-scan with a fixed sample → findings show Verified; report downloads.
+### Phase 4: Workflow and verification ☑ (2026-12-25)
+- ☑ Status workflow as a pure, tested state machine (`packages/contracts/src/workflow.ts`): Open → In progress → Fixed (waiting for re-scan) → Verified, plus Retired and Dismissed (reason required); closed findings can be reopened. Decisions are stored per project by fingerprint (rule + object), so they show on every scan of the project
+- ☑ Owner (developers, leads and admins of the organisation), comments, history per finding; optimistic concurrency (`expectedVersion`, 409 `WORKFLOW_CHANGED`); bulk changes for up to 500 findings that report what was skipped and why; viewers read-only
+- ☑ Re-scan carry-over inside the save transaction: gone → Verified, retired object removed → Verified, Verified found again → reopened, Fixed but still found in an export uploaded after it was marked → reopened. Only concluded for what the new scan covered (rule ran, object type and package in scope, package in the export); every change is logged as system history. Untouched findings of the previous scan that are gone are recorded as Verified too
+- ☑ Changes view (new and resolved against the previous successful scan, with a warning when the scopes differ); progress on the overview; board view (To do, In progress, Waiting for re-scan, Done)
+- ☑ Reports: CSV (formula-injection safe, UTF-8 BOM) and Excel (Summary, Findings, Pre-checks; streamed, written with fflate) generated by the server with the list's filters; printable report page for "Save as PDF"
+- Verified: 14 state-machine unit tests; 64 API checks (transitions, reasons, versions and concurrent edits, owners, permissions, comments, bulk, filters and facets, re-scan with a fixed sample, a narrower scan, the old export again); 24 report checks (CSV and Excel content, filters, injection, errors, permissions; 20,000 findings export in about 1 s); a 40-step browser walk-through (status panel, dialogs and focus, conflict, bulk, board, re-scan, changes, report and print, viewer, 390 px).
 
 ### Phase 5: AI assist ☐
 - Explain finding / program, suggest fix, labelled "AI-suggested", opt-in per project, cached, rate and cost limited
