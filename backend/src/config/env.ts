@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { loadEnvFiles } from './load-env';
@@ -21,10 +22,45 @@ const bool = z
   .default('false')
   .transform((v) => v === 'true');
 
+const NAMED_RANGES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+const isTrustEntry = (entry: string): boolean => {
+  if (NAMED_RANGES.has(entry)) return true;
+  const [address, bits, ...rest] = entry.split('/');
+  const version = isIP(address ?? '');
+  if (!version || rest.length > 0) return false;
+  if (bits === undefined) return true;
+  const prefix = Number(bits);
+  return /^\d+$/.test(bits) && prefix <= (version === 4 ? 32 : 128);
+};
+
+/**
+ * Proxies allowed to report the client address in X-Forwarded-For: comma-separated IPs, CIDRs or the named ranges
+ * loopback, linklocal and uniquelocal (private networks). The client address is the nearest one not in this list,
+ * so entries a client puts in the header itself are ignored. "Trust everything" is not offered: it would let any
+ * client pick its own address and get around the per-IP login limit.
+ */
+const trustProxy = z
+  .string()
+  .default('loopback')
+  .transform((v) =>
+    v
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean),
+  )
+  .refine((entries) => entries.length > 0, 'at least one address, range or name')
+  .refine(
+    (entries) => entries.every(isTrustEntry),
+    'comma-separated IPs, CIDRs or loopback, linklocal, uniquelocal (not true, * or a hop count)',
+  );
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  TRUST_PROXY: trustProxy,
+  /** Also run the worker (scans, upload checks, AI) inside the API process. For small single-instance setups. */
+  RUN_WORKER_IN_API: bool,
   WEB_ORIGIN: z.url(),
   DATABASE_URL: z.url(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),

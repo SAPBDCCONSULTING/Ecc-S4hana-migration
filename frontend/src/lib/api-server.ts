@@ -3,8 +3,9 @@ import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { ApiRequestError } from './api-error';
+import { apiOrigin } from './api-origin';
 
-const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
+const API = apiOrigin();
 
 /**
  * Server Component fetch to the backend, forwarding the user's session cookie.

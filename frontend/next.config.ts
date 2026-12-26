@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next';
+import { apiOrigin } from './src/lib/api-origin';
 
-const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
+// Read at build time: the /api rewrite below is fixed into the build output.
+const apiUrl = apiOrigin();
 
 const nextConfig: NextConfig = {
   output: 'standalone',

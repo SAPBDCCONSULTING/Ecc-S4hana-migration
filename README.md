@@ -149,6 +149,55 @@ How it works:
 - The audit log records `ai.requested`, `ai.completed` and `ai.failed` with model, tokens and cost, never code
   or answers. Requests are sent with `store: false`; OpenAI's API data-retention terms still apply.
 
+## Free test deployment (demo exports only)
+
+Web app on Vercel (Hobby), API and worker in one free Render web service ([render.yaml](render.yaml),
+`RUN_WORKER_IN_API=true` with tight memory limits), free Render Key Value, PostgreSQL and files on Neon (free).
+Free services sleep after 15 minutes without requests; the next request waits about a minute, so the first page
+after a pause can fail once: reload. 512 MB is enough for demo exports, not real ones.
+
+1. **Neon:** create a project in Singapore, Frankfurt, Ohio or Virginia (regions with object storage); copy the
+   **direct** connection string; under object storage create a private bucket and a storage credential (shown
+   once) and note the storage endpoint and region.
+2. **Render:** New → Blueprint → this repository and branch. Set `region` in `render.yaml` to match Neon first.
+   Enter the asked values: `DATABASE_URL`, the `S3_*` values, `OPENAI_API_KEY` (empty keeps AI off) and for
+   `WEB_ORIGIN` a placeholder (`https://example.com`) until Vercel gives the address. Note the service address
+   (`https://migrax-api-….onrender.com`).
+3. **Vercel:** New Project → this repository, **Root Directory `frontend`**, framework Next.js. Build command:
+   `cd .. && npm run build:packages && cd frontend && npm run build`. Environment variable
+   `API_INTERNAL_URL` = the Render address from step 2 (no trailing slash). Deploy.
+4. **Connect them:** in Render set `WEB_ORIGIN` to the Vercel production address (`https://….vercel.app`, no
+   trailing slash) and redeploy. Vercel preview addresses cannot change data (the API rejects other origins).
+5. **First admin:** from a machine with the repository: `DATABASE_URL='<direct string>' SEED_ADMIN_EMAIL=...
+   SEED_ADMIN_PASSWORD=... SEED_ORG_NAME=... npm run db:seed`.
+
+## Deploying to Render (paid)
+
+[render.paid.yaml](render.paid.yaml) describes one deployment: `migrax-web` (public web app), `migrax-api` (private
+service), `migrax-worker` (background worker) and `migrax-queue` (Key Value with `noeviction`). PostgreSQL and
+file storage are on Neon.
+
+1. **Neon.** Create a project in one of the regions that have object storage (Singapore, Frankfurt, Ohio,
+   Virginia) and match it in `render.yaml` (`region`, all four services; it cannot be changed later). Copy the
+   **direct** connection string. Under object storage, create a private bucket and a storage credential with read
+   and write access (shown once). Note the branch's storage endpoint and region. Credentials expire after at most
+   a year: put the renewal in a calendar.
+2. **Render.** New → Blueprint, pick the repository and branch. Render asks for the `sync: false` values on
+   `migrax-api`: `WEB_ORIGIN` (`https://` + your app domain), `DATABASE_URL`, `S3_ENDPOINT`, `S3_REGION`,
+   `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `OPENAI_API_KEY` (empty keeps AI off). The worker
+   copies them from the API. Migrations run as the API's pre-deploy command.
+3. **Domain.** Add your domain to `migrax-web` (Settings → Custom Domains) and the DNS record Render shows.
+   `WEB_ORIGIN` must match it exactly.
+4. **First admin.** The seed script refuses to run in production, so run it once from a machine with the repository
+   against Neon: `DATABASE_URL='<direct string>' SEED_ADMIN_EMAIL=... SEED_ADMIN_PASSWORD=... SEED_ORG_NAME=...
+   npm run db:seed` (values on the command line win over `.env`).
+5. **Check.** Log in, upload `samples/demo-export.zip` and a large real export, run a scan, ask AI for one
+   explanation, and read the logs of all three services. The newest row in `sessions` should show your own
+   public IP, not a `10.x` address (that would mean `TRUST_PROXY` does not match Render's network).
+
+Reference dictionaries are not deployed (Render disks cannot be shared between services), so the DICT-* rules
+are skipped. Rollback: redeploy an earlier deploy in Render; migrations only add, so older versions keep running.
+
 ## Security notes
 
 - Sessions: random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production); only its SHA-256
@@ -164,4 +213,5 @@ How it works:
 
 - **Valkey** (BSD licence, Redis-compatible) stands in for Redis; BullMQ supports it. Swap the image in
   `infra/docker-compose.yml` for `redis:8-alpine` if you prefer Redis itself.
-- **SeaweedFS** provides a local S3 endpoint (MinIO no longer publishes images). Production uses AWS S3.
+- **SeaweedFS** provides a local S3 endpoint (MinIO no longer publishes images). Production uses any
+  S3-compatible store; the Render setup uses Neon object storage.

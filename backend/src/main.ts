@@ -10,12 +10,13 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { getEnv } from './config/env';
+import { startWorker } from './worker/start-worker';
 
 async function bootstrap(): Promise<void> {
   const env = getEnv();
   const adapter = new FastifyAdapter({
-    // Next.js proxies /api/* from the same machine; trust only loopback for X-Forwarded-For.
-    trustProxy: 'loopback',
+    // Only these proxies may report the client address (X-Forwarded-For); see TRUST_PROXY in .env.example.
+    trustProxy: env.TRUST_PROXY,
     bodyLimit: 1024 * 1024,
     requestIdHeader: 'x-request-id',
     genReqId: () => randomUUID(),
@@ -56,6 +57,9 @@ async function bootstrap(): Promise<void> {
   }
 
   await app.listen({ port: env.API_PORT, host: '0.0.0.0' });
+
+  // Small deployments (one free instance): run the queue consumers in this process, so the libraries load once.
+  if (env.RUN_WORKER_IN_API) await startWorker();
 }
 
 void bootstrap();

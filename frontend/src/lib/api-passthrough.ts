@@ -1,6 +1,7 @@
 import 'server-only';
+import { apiOrigin } from './api-origin';
 
-const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
+const API = apiOrigin();
 
 /** Request headers the backend needs: session cookie, the Origin check, body framing and tracing. */
 const REQUEST_HEADERS = [
