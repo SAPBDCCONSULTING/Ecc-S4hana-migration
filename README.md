@@ -152,23 +152,26 @@ How it works:
 ## Free test deployment (demo exports only)
 
 Web app on Vercel (Hobby), API and worker in one free Render web service ([render.yaml](render.yaml),
-`RUN_WORKER_IN_API=true` with tight memory limits), free Render Key Value, PostgreSQL and files on Neon (free).
-Free services sleep after 15 minutes without requests; the next request waits about a minute, so the first page
-after a pause can fail once: reload. 512 MB is enough for demo exports, not real ones.
+`RUN_WORKER_IN_API=true` with tight memory limits), free Render Key Value, PostgreSQL on Neon (free), files in a
+private Vercel Blob store (`STORAGE_DRIVER=vercel-blob`). Free services sleep after 15 minutes without requests;
+the next request waits about a minute, so the first page after a pause can fail once: reload. 512 MB is enough
+for demo exports, not real ones. Vercel Blob on Hobby: 1 GB stored, about 2,000 uploads a month; going over
+blocks the store for 30 days rather than charging.
 
-1. **Neon:** create a project in Singapore, Frankfurt, Ohio or Virginia (regions with object storage); copy the
-   **direct** connection string; under object storage create a private bucket and a storage credential (shown
-   once) and note the storage endpoint and region.
-2. **Render:** New → Blueprint → this repository and branch. Set `region` in `render.yaml` to match Neon first.
-   Enter the asked values: `DATABASE_URL`, the `S3_*` values, `OPENAI_API_KEY` (empty keeps AI off) and for
+1. **Neon:** create a project and copy the **direct** (unpooled) connection string. Set `region` in `render.yaml`
+   to the same place (us-east-1 = `virginia`).
+2. **Vercel Blob:** Storage → Create → Blob, access **Private** (cannot be changed later), region close to Render
+   (Washington, D.C. for `virginia`). Copy `BLOB_READ_WRITE_TOKEN`.
+3. **Render:** New → Blueprint → this repository and branch.
+   Enter the asked values: `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`, `OPENAI_API_KEY` (empty keeps AI off) and for
    `WEB_ORIGIN` a placeholder (`https://example.com`) until Vercel gives the address. Note the service address
    (`https://migrax-api-….onrender.com`).
-3. **Vercel:** New Project → this repository, **Root Directory `frontend`**, framework Next.js. Build command:
-   `cd .. && npm run build:packages && cd frontend && npm run build`. Environment variable
-   `API_INTERNAL_URL` = the Render address from step 2 (no trailing slash). Deploy.
-4. **Connect them:** in Render set `WEB_ORIGIN` to the Vercel production address (`https://….vercel.app`, no
+4. **Vercel:** New Project → this repository, **Root Directory `frontend`**, framework Next.js, default build
+   command (its `prebuild` step builds the shared packages). Environment variable `API_INTERNAL_URL` = the Render
+   address from step 3 (no trailing slash). Deploy.
+5. **Connect them:** in Render set `WEB_ORIGIN` to the Vercel production address (`https://….vercel.app`, no
    trailing slash) and redeploy. Vercel preview addresses cannot change data (the API rejects other origins).
-5. **First admin:** from a machine with the repository: `DATABASE_URL='<direct string>' SEED_ADMIN_EMAIL=...
+6. **First admin:** from a machine with the repository: `DATABASE_URL='<direct string>' SEED_ADMIN_EMAIL=...
    SEED_ADMIN_PASSWORD=... SEED_ORG_NAME=... npm run db:seed`.
 
 ## Deploying to Render (paid)

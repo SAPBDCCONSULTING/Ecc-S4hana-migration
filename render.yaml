@@ -1,5 +1,6 @@
 # Render Blueprint, FREE layout for testing with demo exports: one free web service runs the API and the worker
-# in one process, plus a free Key Value. The web app is on Vercel; PostgreSQL and file storage are on Neon.
+# in one process, plus a free Key Value. The web app and file storage (a private Vercel Blob store) are on
+# Vercel; PostgreSQL is on Neon.
 # Step-by-step setup: README, "Free test deployment". The paid layout is render.paid.yaml.
 #
 # Free limits: the service sleeps after 15 minutes without requests (the next request waits about a minute),
@@ -10,7 +11,7 @@
 services:
   - type: keyvalue
     name: migrax-queue
-    region: singapore
+    region: virginia
     plan: free
     maxmemoryPolicy: noeviction
     ipAllowList: []
@@ -18,14 +19,16 @@ services:
   - type: web
     name: migrax-api
     runtime: node
-    region: singapore
+    region: virginia
     plan: free
     # Free services have no pre-deploy step, so migrations run at the end of the build (they only add).
     # --include=dev: NODE_ENV=production would otherwise skip the build tools (Nest CLI, TypeScript, tsx).
     buildCommand: >-
       npm ci --include=dev && npm run build:packages && npm run build -w backend &&
       npm run db:migrate -w backend
-    startCommand: node backend/dist/main.js
+    # Memory cap on the start command, not NODE_OPTIONS: Render applies env vars to the build too, and the
+    # TypeScript build needs more than 128 MB.
+    startCommand: node --max-old-space-size=128 backend/dist/main.js
     healthCheckPath: /api/health/live
     buildFilter:
       ignoredPaths:
@@ -43,8 +46,6 @@ services:
       # Worker inside the API process, with tight memory limits (512 MB instance).
       - key: RUN_WORKER_IN_API
         value: 'true'
-      - key: NODE_OPTIONS
-        value: --max-old-space-size=128
       - key: SCAN_MAX_HEAP_MB
         value: '256'
       - key: SCAN_WORKER_CONCURRENCY
@@ -63,10 +64,8 @@ services:
         value: loopback,uniquelocal
       - key: DATABASE_POOL_MAX
         value: '5'
-      - key: S3_FORCE_PATH_STYLE
-        value: 'true'
-      - key: S3_AUTO_CREATE_BUCKET
-        value: 'false'
+      - key: STORAGE_DRIVER
+        value: vercel-blob
       - key: UPLOAD_MAX_MB
         value: '200'
       - key: EXTRACT_MAX_MB
@@ -90,17 +89,8 @@ services:
       # Neon: the direct connection string (not the pooled one).
       - key: DATABASE_URL
         sync: false
-      # Neon object storage: storage endpoint, region (e.g. ap-southeast-1), bucket, credential
-      # (access key nak_live_..., secret nsk_live_...).
-      - key: S3_ENDPOINT
-        sync: false
-      - key: S3_REGION
-        sync: false
-      - key: S3_BUCKET
-        sync: false
-      - key: S3_ACCESS_KEY_ID
-        sync: false
-      - key: S3_SECRET_ACCESS_KEY
+      # Read-write token of a Vercel Blob store created with PRIVATE access (fixed at creation), region iad1.
+      - key: BLOB_READ_WRITE_TOKEN
         sync: false
       # Leave empty to keep AI assist off.
       - key: OPENAI_API_KEY
