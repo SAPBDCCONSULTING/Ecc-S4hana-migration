@@ -22,6 +22,12 @@ const bool = z
   .default('false')
   .transform((v) => v === 'true');
 
+/** An optional value where an empty string counts as not set. */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((v) => v?.trim() || undefined);
+
 const NAMED_RANGES = new Set(['loopback', 'linklocal', 'uniquelocal']);
 const isTrustEntry = (entry: string): boolean => {
   if (NAMED_RANGES.has(entry)) return true;
@@ -65,11 +71,16 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   REDIS_URL: z.url(),
+  /** s3 (AWS S3 or a compatible server) or vercel-blob (a private Vercel Blob store). */
+  STORAGE_DRIVER: z.enum(['s3', 'vercel-blob']).default('s3'),
+  /** Read-write token of a Vercel Blob store created with private access; required for vercel-blob. */
+  BLOB_READ_WRITE_TOKEN: optionalText,
+  /** The S3_* settings are required for the s3 driver (checked below). */
   S3_ENDPOINT: z.url().optional(),
-  S3_REGION: z.string().min(1),
-  S3_BUCKET: z.string().min(3),
-  S3_ACCESS_KEY_ID: z.string().min(1),
-  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  S3_REGION: optionalText,
+  S3_BUCKET: optionalText,
+  S3_ACCESS_KEY_ID: optionalText,
+  S3_SECRET_ACCESS_KEY: optionalText,
   S3_FORCE_PATH_STYLE: bool,
   /** Local development only: create the bucket on start. Production buckets are provisioned separately. */
   S3_AUTO_CREATE_BUCKET: bool,
@@ -121,6 +132,19 @@ export type Env = z.infer<typeof envSchema>;
 
 let cached: Env | undefined;
 
+/** The settings the chosen storage driver needs. */
+function storageConfigProblem(env: Env): string | undefined {
+  if (env.STORAGE_DRIVER === 'vercel-blob') {
+    return env.BLOB_READ_WRITE_TOKEN
+      ? undefined
+      : 'BLOB_READ_WRITE_TOKEN: required when STORAGE_DRIVER=vercel-blob';
+  }
+  const missing = (['S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const).filter(
+    (key) => !env[key],
+  );
+  return missing.length ? `${missing.join(', ')}: required when STORAGE_DRIVER=s3` : undefined;
+}
+
 /** Parses and validates the environment once; exits with a readable message when something is missing. */
 export function getEnv(): Env {
   if (cached) return cached;
@@ -129,6 +153,11 @@ export function getEnv(): Env {
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
     console.error(`Invalid environment configuration:\n${problems}\nSee .env.example.`);
+    process.exit(1);
+  }
+  const storageProblem = storageConfigProblem(parsed.data);
+  if (storageProblem) {
+    console.error(`Invalid environment configuration:\n  - ${storageProblem}\nSee .env.example.`);
     process.exit(1);
   }
   if (parsed.data.NODE_ENV === 'production' && !parsed.data.COOKIE_SECURE) {
