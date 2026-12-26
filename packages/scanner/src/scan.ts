@@ -1,6 +1,13 @@
-import { parseExport, parseFiles, type ParsedExport, type ParseWarning } from '@migrax/abap-parser';
+import {
+  type ExportScope,
+  parseFiles,
+  type ParsedExport,
+  type ParseWarning,
+  readZip,
+} from '@migrax/abap-parser';
 import {
   type CatalogueLoadResult,
+  dependents,
   type DictionaryLookup,
   type EngineOptions,
   type Finding,
@@ -8,8 +15,10 @@ import {
   runScan,
   type ScanSummary,
   type SystemInfo,
+  type FieldFact,
 } from '@migrax/rule-engine';
 import { DictionaryStore, type StoreMeta } from '@migrax/sap-dictionary';
+import { objectSourceHash } from './source-hash';
 
 export interface ScanRequest {
   /** abapGit offline export: a ZIP, or its files already unpacked (path → bytes). extract.json may sit at the root. */
@@ -20,7 +29,29 @@ export interface ScanRequest {
   /** Folders of two imported reference dictionaries (see @migrax/sap-dictionary). Optional. */
   dictionary?: { sourceDir: string; targetDir: string };
   targetRelease?: string;
+  /** Only these packages and object groups are analysed; omitted means everything in the export. */
+  scope?: ExportScope;
   engine?: Pick<EngineOptions, 'scoring' | 'customHandlers'>;
+}
+
+/** What a consumer needs to store about each object; the heavy facts (references, patterns) stay out. */
+export interface ObjectSummary {
+  key: string;
+  type: string;
+  name: string;
+  package: string;
+  description?: string;
+  loc: number;
+  unreadable: boolean;
+  files: string[];
+  /** SHA-256 of the object's files; unchanged code keeps the same hash across exports. */
+  sourceHash: string;
+  tableClass?: string;
+  fields?: Omit<FieldFact, 'include'>[];
+  usage: { runs: number; lastRun?: string } | null;
+  uses: string[];
+  usedBy: string[];
+  dependentsTotal: number;
 }
 
 export interface ScanReport {
@@ -39,8 +70,7 @@ export interface ScanReport {
   prechecks: Precheck[];
   summary: ScanSummary;
   findings: Finding[];
-  /** Object key → keys of the objects it uses. */
-  dependencies: Record<string, string[]>;
+  objects: ObjectSummary[];
 }
 
 type DictionaryMeta = Pick<StoreMeta, 'system' | 'release' | 'importedAt'>;
@@ -70,11 +100,12 @@ export async function scan(request: ScanRequest): Promise<ScanReport> {
     );
   }
   const t0 = performance.now();
-  const parseOptions = request.extract === undefined ? {} : { extract: request.extract };
-  const parsed =
-    'zip' in request.input
-      ? parseExport(request.input.zip, parseOptions)
-      : parseFiles(request.input.files, parseOptions);
+  const parseOptions = {
+    ...(request.extract === undefined ? {} : { extract: request.extract }),
+    ...(request.scope ? { scope: request.scope } : {}),
+  };
+  const files = 'zip' in request.input ? readZip(request.input.zip) : request.input.files;
+  const parsed = parseFiles(files, parseOptions);
   const t1 = performance.now();
 
   let dictionary: { source: DictionaryLookup; target: DictionaryLookup } | undefined;
@@ -122,6 +153,28 @@ export async function scan(request: ScanRequest): Promise<ScanReport> {
     prechecks: result.prechecks,
     summary: result.summary,
     findings: result.findings,
-    dependencies: Object.fromEntries([...result.graph.uses].map(([k, v]) => [k, [...v].sort()])),
+    objects: parsed.objects.map((o) => {
+      const usedBy = [...(result.graph.usedBy.get(o.key) ?? [])].sort();
+      const runsKnown = parsed.usage && ['PROG', 'CLAS', 'FUGR', 'INTF'].includes(o.type);
+      return {
+        key: o.key,
+        type: o.type,
+        name: o.name,
+        package: o.package,
+        ...(o.description ? { description: o.description } : {}),
+        loc: o.loc,
+        unreadable: o.unreadable ?? false,
+        files: o.files,
+        sourceHash: objectSourceHash(o.files, files),
+        ...(o.tableClass ? { tableClass: o.tableClass } : {}),
+        ...(o.fields ? { fields: o.fields.map(({ include: _include, ...f }) => f) } : {}),
+        // Same rule as the engine: an executable object missing from collected usage data never ran.
+        usage: runsKnown ? (parsed.usage![o.key] ?? { runs: 0 }) : null,
+        uses: [...(result.graph.uses.get(o.key) ?? [])].sort(),
+        usedBy,
+        // Objects nobody uses skip the graph walk, which keeps large exports fast.
+        dependentsTotal: usedBy.length === 0 ? 0 : dependents(result.graph, o.key).total,
+      };
+    }),
   };
 }

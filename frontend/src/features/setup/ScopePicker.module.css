@@ -1,0 +1,131 @@
+.packages {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.packages legend {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+
+.picker {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.filter {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.list li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+.list label {
+  display: grid;
+  grid-template-columns: auto minmax(10ch, max-content) 1fr auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.list label:hover {
+  background: var(--color-surface-muted);
+}
+
+.list input {
+  width: 18px;
+  height: 18px;
+}
+
+.pkgHead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pkgName {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.pkgText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.pkgCount {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.none {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.summary {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+}
+
+.problem {
+  color: var(--color-bad-text);
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .list label {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .pkgText {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    white-space: normal;
+  }
+
+  .pkgText:empty {
+    display: none;
+  }
+}

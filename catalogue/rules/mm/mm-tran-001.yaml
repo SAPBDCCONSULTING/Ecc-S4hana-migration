@@ -1,0 +1,32 @@
+id: MM-TRAN-001
+version: 1
+title: Automates obsolete MB inventory transactions replaced by MIGO
+area: MM
+description: >-
+  In S/4HANA the classic inventory transactions (MB01, MB1A, MB1B, MB1C, MB31, MB11 and related) are
+  replaced by MIGO. Batch input or CALL TRANSACTION recordings on them stop working.
+source:
+  type: sap-note
+  title: 'MB transactions replaced by MIGO in SAP S/4HANA'
+  note: '1804812'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: call-reference
+  params:
+    callKind: transaction
+    names:
+      [MB01, MB02, MB03, MB04, MB05, MB0A, MB11, MB1A, MB1B, MB1C, MB31, MBNL, MBRL, MBSF, MBSL, MBST, MBSU]
+certainty: confirmed
+severity: high
+effort: { baseHours: 6, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Post goods movements with BAPI_GOODSMVT_CREATE (or a released goods-movement API) instead of recording
+    the old transaction. Interactive users switch to MIGO.
+  template: null
+tests:
+  positive: [positive/zfx_mb1a.prog.abap]
+  negative: [negative/zfx_migo.prog.abap]
+reviewed_by: null
+reviewed_on: null

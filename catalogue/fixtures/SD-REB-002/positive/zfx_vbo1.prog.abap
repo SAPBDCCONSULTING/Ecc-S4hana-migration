@@ -1,0 +1,3 @@
+REPORT zfx_vbo1.
+DATA lt_bdc TYPE STANDARD TABLE OF bdcdata.
+CALL TRANSACTION 'VBO1' USING lt_bdc MODE 'N'.

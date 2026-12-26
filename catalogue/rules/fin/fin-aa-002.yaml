@@ -1,0 +1,30 @@
+id: FIN-AA-002
+version: 1
+title: Reads asset values from ANLC or ANLP
+area: FIN
+description: >-
+  In S/4HANA ANLC (asset values) and ANLP (posted depreciation) are no longer updated; selections are
+  diverted to compatibility views that compute the values from ACDOCA and FAAT_PLAN_VALUES. Code keeps
+  working but can be slow, and results can differ for ledger-specific values.
+source:
+  type: hana-guideline
+  title: 'SAP Help: Asset Accounting tables ANEA, ANEP, ANEK, ANLC and ANLP no longer updated; reads use compatibility views'
+  url: 'https://help.sap.com/saphelp_sfin200/helpdata/en/ce/fbe15459e0713be10000000a44176d/content.htm'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [ANLC, ANLP], access: [read] }
+certainty: potential
+severity: medium
+effort: { baseHours: 3, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Check the results against the asset explorer, and for large volumes read asset values from ACDOCA (and
+    FAAT_PLAN_VALUES for planned depreciation) or released asset CDS views.
+  template: null
+tests:
+  positive: [positive/zfx_anlc_read.prog.abap]
+  negative: [negative/zfx_anla_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

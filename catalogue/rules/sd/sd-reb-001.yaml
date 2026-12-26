@@ -1,0 +1,29 @@
+id: SD-REB-001
+version: 1
+title: Uses the rebate index table VBOX
+area: SD
+description: >-
+  Classic SD rebate processing is replaced by condition contract management (Settlement Management) in
+  S/4HANA. The rebate index table VBOX is no longer used, because rebate conditions are applied directly.
+source:
+  type: simplification-item
+  title: 'SD Rebate Processing replaced by Settlement Management (condition contracts)'
+  note: '2267377'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [VBOX] }
+certainty: confirmed
+severity: high
+effort: { baseHours: 6, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Move the logic to condition contracts (Settlement Management): read rebate data from the condition
+    contract and its settlement documents instead of VBOX.
+  template: null
+tests:
+  positive: [positive/zfx_vbox.prog.abap]
+  negative: [negative/zfx_vbak_cust.prog.abap]
+reviewed_by: null
+reviewed_on: null

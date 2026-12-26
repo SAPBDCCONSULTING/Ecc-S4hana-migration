@@ -16,6 +16,9 @@
   --color-sidebar: #101a30;
   --color-sidebar-text: #cbd3e4;
   --color-sidebar-hover: #1b2745;
+  --color-sidebar-muted: #93a0ba;
+  --color-sidebar-line: rgba(255, 255, 255, 0.1);
+  --color-sidebar-track: #26334f;
 
   /* Status (always paired with a text label, never colour alone) */
   --color-good: #0ca30c;

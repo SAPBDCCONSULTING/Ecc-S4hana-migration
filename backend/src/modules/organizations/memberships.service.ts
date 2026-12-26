@@ -8,6 +8,10 @@ import { memberships, organizations } from '../../database/schema';
 /** Higher number = more permissions. A role includes everything below it. */
 const ROLE_RANK: Record<Role, number> = { viewer: 1, developer: 2, lead: 3, admin: 4 };
 
+export function roleAtLeast(role: Role, minimum: Role): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK[minimum];
+}
+
 @Injectable()
 export class MembershipsService {
   constructor(@Inject(DB) private readonly db: Database) {}
@@ -36,7 +40,7 @@ export class MembershipsService {
       .where(and(eq(memberships.userId, userId), eq(memberships.organizationId, organizationId)))
       .limit(1);
     if (!row) throw Errors.notFound('Organisation');
-    if (ROLE_RANK[row.role] < ROLE_RANK[minimum]) throw Errors.forbidden();
+    if (!roleAtLeast(row.role, minimum)) throw Errors.forbidden();
     return row.role;
   }
 }

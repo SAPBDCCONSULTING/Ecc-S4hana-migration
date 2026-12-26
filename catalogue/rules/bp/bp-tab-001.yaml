@@ -1,0 +1,30 @@
+id: BP-TAB-001
+version: 1
+title: Writes directly to customer or vendor master tables
+area: BP
+description: >-
+  In S/4HANA customers and vendors are maintained as Business Partners, and Customer Vendor Integration
+  (CVI) keeps KNA1, KNB1, KNVV, KNVP, LFA1, LFB1 and LFM1 in sync with the Business Partner tables. Direct
+  writes bypass CVI and leave Business Partner and customer/vendor data inconsistent.
+source:
+  type: simplification-item
+  title: 'S4TWL - Business Partner Approach (customer/vendor master maintained via Business Partner)'
+  note: '2265093'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [KNA1, KNB1, KNVV, KNVP, LFA1, LFB1, LFM1], access: [write] }
+certainty: confirmed
+severity: critical
+effort: { baseHours: 8, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Create and change customers and vendors through the Business Partner and CVI (for example function
+    RFC_CVI_EI_INBOUND_MAIN) instead of writing the tables.
+  template: null
+tests:
+  positive: [positive/zfx_kna1_update.prog.abap]
+  negative: [negative/zfx_kna1_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

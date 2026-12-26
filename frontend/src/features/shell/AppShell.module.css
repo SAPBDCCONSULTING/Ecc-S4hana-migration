@@ -12,8 +12,68 @@
   flex-direction: column;
   gap: 18px;
   padding: 18px var(--space-3);
+  overflow-y: auto;
   background: var(--color-sidebar);
   color: var(--color-sidebar-text);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Only on narrow screens, where the navigation folds away. */
+.menuButton {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-sidebar-line);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  background: var(--color-sidebar-hover);
+}
+
+/* Three bars that turn into a cross when the menu is open. */
+.menuIcon {
+  position: relative;
+  width: 16px;
+  height: 2px;
+  background: currentColor;
+  box-shadow:
+    0 -5px 0 currentColor,
+    0 5px 0 currentColor;
+  transition: transform var(--duration) var(--ease);
+}
+
+.menuIcon[data-open] {
+  transform: rotate(45deg);
+  box-shadow: none;
+}
+
+.menuIcon[data-open]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transform: rotate(90deg);
 }
 
 .brand {
@@ -70,7 +130,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-2) 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid var(--color-sidebar-line);
 }
 
 .who {
@@ -104,33 +164,49 @@
 @media (max-width: 860px) {
   .shell {
     grid-template-columns: 1fr;
+    /* Without this, a short page stretches the header row to fill the screen. */
+    grid-template-rows: auto 1fr;
   }
 
   .sidebar {
     position: static;
     height: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
+    gap: 0;
+    padding: var(--space-2) var(--space-3);
+    overflow: visible;
   }
 
-  .nav {
-    flex-direction: row;
+  .menuButton {
+    display: inline-flex;
   }
 
-  .account {
-    margin: 0 0 0 auto;
-    padding: 0;
-    border: 0;
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .who {
+  .panel {
     display: none;
+    padding: var(--space-3) 0 var(--space-2);
+  }
+
+  .panel[data-open] {
+    display: flex;
   }
 
   .main {
     padding: var(--space-4);
+  }
+}
+
+/* Printing (the report page's "Save as PDF") shows only the page content. */
+@media print {
+  .shell {
+    display: block;
+    min-height: 0;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .main {
+    padding: 0;
+    max-width: none;
   }
 }

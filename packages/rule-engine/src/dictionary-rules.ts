@@ -84,13 +84,25 @@ export function dictionaryHits(
       const inSource = source.hasTable(r.name);
       if (!inSource) continue; // unknown to the reference dictionary: stay silent rather than guess
       if (!target.hasTable(r.name)) {
-        tableHits.push({ file: r.file, line: r.line, snippet: r.snippet, target: r.name, access: r.access });
+        tableHits.push({
+          file: r.file,
+          line: r.line,
+          snippet: r.snippet,
+          target: r.name,
+          access: r.access,
+          comparison: {
+            kind: 'table',
+            name: r.name,
+            source: { exists: true, fields: source.getTable(r.name)?.fields.length ?? 0 },
+            target: { exists: false },
+          },
+        });
         continue;
       }
       if (r.field) {
         // Field lists can be incomplete (a table listed without field rows); no field data means unknown, not removed.
         const tgtFields = target.getTable(r.name)?.fields ?? [];
-        const srcField = source.getTable(r.name)?.fields.some((f) => f.name === r.field);
+        const srcField = source.getTable(r.name)?.fields.find((f) => f.name === r.field);
         const tgtField = tgtFields.some((f) => f.name === r.field);
         if (srcField && tgtFields.length > 0 && !tgtField) {
           fieldHits.push({
@@ -99,6 +111,18 @@ export function dictionaryHits(
             snippet: r.snippet,
             target: `${r.name}-${r.field}`,
             access: r.access,
+            comparison: {
+              kind: 'field',
+              name: `${r.name}-${r.field}`,
+              source: {
+                exists: true,
+                datatype: srcField.datatype,
+                length: srcField.length,
+                decimals: srcField.decimals,
+                ...(srcField.rollname ? { rollname: srcField.rollname } : {}),
+              },
+              target: { exists: false, fields: tgtFields.length },
+            },
           });
         }
       }
@@ -116,6 +140,12 @@ export function dictionaryHits(
           line: 0,
           snippet: `${o.name}-${f.name} TYPE ${f.rollname}: ${a.datatype} ${a.length}${a.decimals ? `,${a.decimals}` : ''} → ${b.datatype} ${b.length}${b.decimals ? `,${b.decimals}` : ''}`,
           target: `${o.name}-${f.name}`,
+          comparison: {
+            kind: 'data-element',
+            name: f.rollname,
+            source: { exists: true, datatype: a.datatype, length: a.length, decimals: a.decimals },
+            target: { exists: true, datatype: b.datatype, length: b.length, decimals: b.decimals },
+          },
         });
       }
     }

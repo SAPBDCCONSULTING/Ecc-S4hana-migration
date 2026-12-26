@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { dictionaryHits } from './dictionary-rules';
-import type { CustomObject, ScanInput } from './facts';
+import { DICTIONARY_RULES, dictionaryHits } from './dictionary-rules';
+import type { CustomObject, ScanInput, SystemInfo } from './facts';
 import type { Finding, Occurrence, ScanSummary } from './finding';
 import { buildGraph, dependents, type DependencyGraph } from './graph';
 import {
@@ -46,13 +46,22 @@ function inRelease(rule: Rule, target?: string): boolean {
   return Number(rule.releases.from) <= t && (!rule.releases.to || t <= Number(rule.releases.to));
 }
 
-/** Applies the rule's old→new replacements to a snippet (whole words, case-preserving to upper/lower). */
+/**
+ * Applies the rule's old→new replacements to a snippet, case-preserving to upper/lower. A word-like edge of the
+ * pattern must sit on a word boundary (VBUK does not match ZVBUK), while a punctuation edge may follow a word:
+ * `+0(18)` matches in `iv_matnr+0(18)`. Longer patterns apply first.
+ */
 export function suggest(snippet: string, replacements: Record<string, string>): string | undefined {
   let out = snippet;
-  for (const [from, to] of Object.entries(replacements)) {
-    out = out.replace(
-      new RegExp(`(?<![\\w/])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w])`, 'gi'),
-      (m) => (m === m.toLowerCase() ? to.toLowerCase() : to),
+  // Longest first, so `+0(18)` is replaced as a whole before its part `(18)`.
+  const ordered = Object.entries(replacements).sort(([a], [b]) => b.length - a.length);
+  for (const [from, to] of ordered) {
+    if (!from) continue;
+    const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const before = /^\w/.test(from) ? '(?<![\\w/])' : '';
+    const after = /\w$/.test(from) ? '(?![\\w])' : '';
+    out = out.replace(new RegExp(`${before}${escaped}${after}`, 'gi'), (m) =>
+      m === m.toLowerCase() ? to.toLowerCase() : to,
     );
   }
   return out === snippet ? undefined : out;
@@ -78,6 +87,21 @@ function applyOverrides(
 
 export function fingerprint(ruleId: string, objectKey: string): string {
   return createHash('sha256').update(`${ruleId}|${objectKey}`).digest('hex').slice(0, 24);
+}
+
+/**
+ * Ids of the rules a scan runs: active catalogue rules that apply to the target release, plus the generated
+ * dictionary rules when reference dictionaries are present. A re-scan only concludes "fixed" for these.
+ */
+export function rulesInEffect(
+  rules: Rule[],
+  options: { targetRelease?: string; dictionary: boolean },
+): string[] {
+  const ids = rules
+    .filter((r) => r.status === 'active' && inRelease(r, options.targetRelease))
+    .map((r) => r.id);
+  if (options.dictionary) ids.push(...Object.values(DICTIONARY_RULES).map((r) => r.id));
+  return ids;
 }
 
 /**
@@ -176,6 +200,7 @@ function toFinding(
       target: hit.target,
       ...(hit.access ? { access: hit.access } : {}),
       ...(suggestion ? { suggestion } : {}),
+      ...(hit.comparison ? { comparison: hit.comparison } : {}),
     });
   }
   if (certainty === 'none') severity = 'low';
@@ -216,15 +241,38 @@ function toFinding(
   };
 }
 
-function runPrechecks(input: ScanInput, rules: Rule[]): Precheck[] {
+/** What is known about an export before (or without) analysing its code. */
+export interface ExportFacts {
+  system: SystemInfo;
+  hasUsage: boolean;
+  objects: number;
+  /** Objects the collector reported as unreadable (protected or generated source). */
+  unreadable: number;
+}
+
+/**
+ * Readiness checks that need only system facts and object counts. Shared by the quick inspection of an upload
+ * (before the user picks a scope) and by the scan itself. `rules` should be the active rules.
+ */
+export function exportPrechecks(facts: ExportFacts, rules: Rule[]): Precheck[] {
   const out: Precheck[] = [];
   for (const r of rules) {
     if (r.matcher.kind !== 'system') continue;
-    if (r.matcher.params.check === 'non-unicode' && input.system.unicode === false) {
+    if (r.matcher.params.check === 'non-unicode' && facts.system.unicode === false) {
       out.push({ id: r.id, level: 'blocker', title: r.title, message: r.description });
     }
   }
-  if (!input.usage) {
+  const db = facts.system.database?.trim();
+  if (db && !/hana|hdb/i.test(db)) {
+    out.push({
+      id: 'PRE-DB-001',
+      level: 'info',
+      title: `Database is ${db}`,
+      message:
+        'SAP S/4HANA runs only on SAP HANA, so the conversion also migrates the database (for example with the Database Migration Option of SUM). Plan for it; it does not change the custom code findings.',
+    });
+  }
+  if (!facts.hasUsage) {
     out.push({
       id: 'PRE-USAGE-001',
       level: 'warning',
@@ -233,14 +281,35 @@ function runPrechecks(input: ScanInput, rules: Rule[]): Precheck[] {
         'Without usage statistics the tool cannot propose retiring unused objects, and ranking treats every object as used.',
     });
   }
-  if (input.objects.length === 0) {
+  if (facts.unreadable > 0) {
+    out.push({
+      id: 'PRE-UNREADABLE-001',
+      level: 'info',
+      title: `${facts.unreadable} object(s) could not be read by the collector`,
+      message: 'Their source is protected or generated. They are listed for manual review.',
+    });
+  }
+  if (facts.objects === 0) {
     out.push({
       id: 'PRE-EMPTY-001',
       level: 'blocker',
       title: 'No custom objects found',
-      message: 'The export contains no custom objects to assess.',
+      message: 'There are no custom objects to assess in the export or the selected scope.',
     });
   }
+  return out;
+}
+
+function runPrechecks(input: ScanInput, rules: Rule[]): Precheck[] {
+  const out = exportPrechecks(
+    {
+      system: input.system,
+      hasUsage: Boolean(input.usage),
+      objects: input.objects.length,
+      unreadable: input.objects.filter((o) => o.unreadable).length,
+    },
+    rules,
+  );
   const unparsed = input.objects.filter((o) => o.patterns.some((p) => p.kind === 'unparsed')).length;
   if (unparsed > 0) {
     out.push({

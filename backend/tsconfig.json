@@ -8,8 +8,28 @@
     "declarationMap": false,
     "outDir": "dist",
     "rootDir": "src",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src"],
-  "references": [{ "path": "../packages/contracts" }]
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../packages/contracts"
+    },
+    {
+      "path": "../packages/rule-engine"
+    },
+    {
+      "path": "../packages/abap-parser"
+    },
+    {
+      "path": "../packages/sap-dictionary"
+    },
+    {
+      "path": "../packages/scanner"
+    }
+  ]
 }

@@ -1,0 +1,31 @@
+id: FIN-CE-001
+version: 1
+title: Automates cost element transactions merged into G/L account maintenance
+area: FIN
+description: >-
+  In S/4HANA cost elements are G/L accounts. Primary and secondary cost elements are maintained in FS00;
+  transactions KA01, KA02, KA03 and KA06 are redirected, so recordings on them break.
+source:
+  type: sap-note
+  title: 'Cost element transactions replaced by G/L account maintenance (FS00)'
+  note: '2270335'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: call-reference
+  params:
+    callKind: transaction
+    names: [KA01, KA02, KA03, KA06]
+certainty: confirmed
+severity: medium
+effort: { baseHours: 4, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Create cost elements as G/L accounts with the cost element category set (FS00, or the G/L account master
+    data APIs). Check authorizations for both G/L accounts and K_CSKB.
+  template: null
+tests:
+  positive: [positive/zfx_ka01.prog.abap]
+  negative: [negative/zfx_fs00.prog.abap]
+reviewed_by: null
+reviewed_on: null

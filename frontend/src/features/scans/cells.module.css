@@ -1,0 +1,31 @@
+/* Cell content shared by the findings and objects tables. */
+.stack {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.stack small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.primary {
+  font-weight: 600;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}

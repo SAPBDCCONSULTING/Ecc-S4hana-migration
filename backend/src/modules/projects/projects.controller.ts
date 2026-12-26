@@ -1,4 +1,16 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type CreateProject,
@@ -6,6 +18,9 @@ import {
   type ListProjectsQuery,
   listProjectsQuerySchema,
   type Project,
+  type ProjectMember,
+  type UpdateProject,
+  updateProjectSchema,
 } from '@migrax/contracts';
 import type { FastifyReply } from 'fastify';
 import { ApiZodBody, ApiZodQuery, ZodPipe } from '../../common/zod';
@@ -45,5 +60,36 @@ export class ProjectsController {
     const project = await this.projects.create(user.userId, body);
     void reply.status(201).header('Location', `/api/v1/projects/${project.id}`);
     return project;
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Change name, description, target release or default scope (role lead or admin)' })
+  @ApiZodBody(updateProjectSchema)
+  update(
+    @CurrentUser() user: SessionUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(updateProjectSchema)) body: UpdateProject,
+  ): Promise<Project> {
+    return this.projects.update(user.userId, id, body);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Delete the project with its scans, findings, decisions and files (role admin)',
+    description:
+      'Refused with 409 PROJECT_BUSY while a scan is queued or running or an upload is being checked.',
+  })
+  remove(@CurrentUser() user: SessionUser, @Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
+    return this.projects.remove(user.userId, id);
+  }
+
+  @Get(':id/members')
+  @ApiOperation({ summary: 'People who can open the project: active members of its organisation' })
+  async members(
+    @CurrentUser() user: SessionUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<{ items: ProjectMember[] }> {
+    return { items: await this.projects.members(user.userId, id) };
   }
 }

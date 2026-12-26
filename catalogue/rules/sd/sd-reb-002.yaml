@@ -1,0 +1,31 @@
+id: SD-REB-002
+version: 1
+title: Automates rebate agreement transactions (VBO1, VBO2, VBO3)
+area: SD
+description: >-
+  In S/4HANA new rebates are handled with condition contracts (Settlement Management) instead of SD rebate
+  agreements, so recordings on the rebate agreement transactions VBO1, VBO2 and VBO3 are a conversion risk.
+source:
+  type: simplification-item
+  title: 'SD Rebate Processing replaced by Settlement Management (condition contracts)'
+  note: '2267377'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: call-reference
+  params:
+    callKind: transaction
+    names: [VBO1, VBO2, VBO3]
+certainty: potential
+severity: medium
+effort: { baseHours: 4, perOccurrenceHours: 1 }
+fix:
+  summary: >-
+    Create rebates as condition contracts (transaction WCOCO or the condition contract APIs). Existing
+    agreements can only be closed out; agree the cut-over with the business.
+  template: null
+tests:
+  positive: [positive/zfx_vbo1.prog.abap]
+  negative: [negative/zfx_va01.prog.abap]
+reviewed_by: null
+reviewed_on: null

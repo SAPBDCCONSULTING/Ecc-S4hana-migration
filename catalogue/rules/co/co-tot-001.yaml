@@ -1,0 +1,31 @@
+id: CO-TOT-001
+version: 1
+title: Writes to CO totals tables COSP / COSS
+area: CO
+description: >-
+  In S/4HANA COSP and COSS are replaced by views of the same name that combine ACDOCA (actual values, value
+  type 04) with the remaining stored values. Actual values cannot be written through these views, so INSERT,
+  UPDATE, MODIFY or DELETE on them can fail or have no effect.
+source:
+  type: simplification-item
+  title: 'Simplified finance data model: CO totals tables COSP/COSS replaced by compatibility views'
+  note: '1976487'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [COSP, COSS], access: [write] }
+certainty: potential
+severity: high
+effort: { baseHours: 6, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Remove the write access for actual values and post through the standard CO interfaces (for example
+    BAPI_ACC_ACTIVITY_ALLOC_POST or BAPI_ACC_MANUAL_ALLOC_POST). Writes for other value types (such as plan)
+    may still work; check each case.
+  template: null
+tests:
+  positive: [positive/zfx_cosp_modify.prog.abap]
+  negative: [negative/zfx_cosp_read.prog.abap]
+reviewed_by: null
+reviewed_on: null

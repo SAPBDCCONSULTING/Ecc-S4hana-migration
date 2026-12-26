@@ -1,0 +1,3 @@
+REPORT zfx_vbrk.
+DATA lt_vbrk TYPE STANDARD TABLE OF vbrk.
+SELECT * FROM vbrk INTO TABLE lt_vbrk WHERE vbeln = '0090000001'.

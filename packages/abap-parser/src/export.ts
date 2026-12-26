@@ -1,9 +1,10 @@
+import { OBJECT_TYPE_GROUP, type ScopeGroup } from '@migrax/contracts';
 import { XMLParser } from 'fast-xml-parser';
 import type { CustomObject, ObjectType, ScanInput, SystemInfo, UsageInfo } from '@migrax/rule-engine';
 import { z } from 'zod';
 import { analyseAbap, analyseCds, syntaxVersion } from './abap';
 import { parseDescription, parseDoma, parseDtel, parseTabl } from './ddic';
-import { readZip, type ZipLimits } from './zip';
+import { listZip, readZip, type ZipLimits } from './zip';
 
 /** extract.json: what our collector adds next to the abapGit export (system facts, usage, unreadable objects). */
 export const extractSchema = z.object({
@@ -43,6 +44,24 @@ const TYPES: Record<string, ObjectType> = {
   tran: 'TRAN',
 };
 
+/** Scope groups the user picks from: dictionary objects, ABAP code, CDS views. */
+export type ObjectGroup = ScopeGroup;
+
+/** Defined in the contracts so the API and the web app group object types the same way. */
+export const OBJECT_GROUP: Record<ObjectType, ObjectGroup> = OBJECT_TYPE_GROUP;
+
+/** Which objects a scan analyses. `packages: null` means every package, including ones added later. */
+export interface ExportScope {
+  packages: string[] | null;
+  groups: ObjectGroup[];
+}
+
+function inScope(scope: ExportScope | undefined, type: ObjectType, pkg: string): boolean {
+  if (!scope) return true;
+  if (!scope.groups.includes(OBJECT_GROUP[type])) return false;
+  return scope.packages === null || scope.packages.includes(pkg);
+}
+
 export interface ParseWarning {
   file?: string;
   message: string;
@@ -52,7 +71,7 @@ export interface ParsedExport extends ScanInput {
   rootPackage: string;
   warnings: ParseWarning[];
   /** File counts by object type, including types we do not analyse. */
-  stats: { files: number; objects: number; skippedTypes: Record<string, number> };
+  stats: { files: number; objects: number; outOfScope: number; skippedTypes: Record<string, number> };
 }
 
 const decoder = new TextDecoder('utf-8');
@@ -100,7 +119,7 @@ function packageFor(path: string, settings: RepoSettings, root: string): string 
  */
 export function parseExport(
   zip: Uint8Array,
-  options: { extract?: unknown; limits?: ZipLimits } = {},
+  options: { extract?: unknown; limits?: ZipLimits; scope?: ExportScope } = {},
 ): ParsedExport {
   return parseFiles(readZip(zip, options.limits), options);
 }
@@ -108,55 +127,22 @@ export function parseExport(
 /** Same as parseExport, for files already in memory (path → bytes or text). Used by fixtures and tests. */
 export function parseFiles(
   input: Map<string, Uint8Array | string>,
-  options: { extract?: unknown } = {},
+  options: { extract?: unknown; scope?: ExportScope } = {},
 ): ParsedExport {
   const files = new Map<string, Uint8Array>();
   for (const [k, v] of input) files.set(k, typeof v === 'string' ? new TextEncoder().encode(v) : v);
   const warnings: ParseWarning[] = [];
 
-  let extract: ExtractFile | undefined;
-  let rawExtract = options.extract;
-  if (rawExtract === undefined && files.has('extract.json')) {
-    try {
-      rawExtract = JSON.parse(decoder.decode(files.get('extract.json')));
-    } catch {
-      rawExtract = null; // reported below as an invalid extract, not a crash
-    }
-  }
-  if (rawExtract !== undefined) {
-    const parsed = extractSchema.safeParse(rawExtract);
-    if (parsed.success) extract = parsed.data;
-    else
-      warnings.push({
-        file: 'extract.json',
-        message: `Ignored: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
-      });
-  } else {
-    warnings.push({ message: 'No extract.json: system facts and usage data are missing.' });
-  }
-
+  const extract = readExtractJson(files, options.extract, warnings);
   const rootPackage = (extract?.rootPackage ?? 'ROOT').toUpperCase();
   const settings = repoSettings(files);
   const version = syntaxVersion(extract?.system.basisRelease);
-  const groups = new Map<string, { type: ObjectType; name: string; files: string[] }>();
-  const skippedTypes: Record<string, number> = {};
-
-  for (const path of [...files.keys()].sort()) {
-    const base = path.slice(path.lastIndexOf('/') + 1);
-    if (base.startsWith('.') || base === 'extract.json' || base === 'package.devc.xml') continue;
-    const parts = base.split('.');
-    if (parts.length < 3) continue;
-    const typeCode = parts[1]!.toLowerCase();
-    const type = TYPES[typeCode];
-    if (!type) {
-      skippedTypes[typeCode] = (skippedTypes[typeCode] ?? 0) + 1;
-      continue;
-    }
-    const name = parts[0]!.toUpperCase().replace(/#/g, '/');
-    const key = `${type}:${name}`;
-    const group = groups.get(key) ?? { type, name, files: [] };
-    group.files.push(path);
-    groups.set(key, group);
+  const { groups, skippedTypes } = groupFiles([...files.keys()], settings, rootPackage);
+  let outOfScope = 0;
+  for (const [key, g] of groups) {
+    if (inScope(options.scope, g.type, g.package)) continue;
+    groups.delete(key);
+    outOfScope++;
   }
 
   const objects: CustomObject[] = [];
@@ -165,7 +151,7 @@ export function parseFiles(
       key,
       type: g.type,
       name: g.name,
-      package: packageFor(g.files[0]!, settings, rootPackage),
+      package: g.package,
       loc: 0,
       files: g.files,
       references: [],
@@ -258,11 +244,16 @@ export function parseFiles(
       byKey.get(key)!.unreadable = true;
       continue;
     }
+    const pkg = (u.package ?? rootPackage).toUpperCase();
+    if (!inScope(options.scope, type, pkg)) {
+      outOfScope++;
+      continue;
+    }
     objects.push({
       key,
       type,
       name: u.name.toUpperCase(),
-      package: (u.package ?? rootPackage).toUpperCase(),
+      package: pkg,
       loc: 0,
       files: [],
       references: [],
@@ -280,6 +271,173 @@ export function parseFiles(
     ...(usage ? { usage } : {}),
     rootPackage,
     warnings,
-    stats: { files: files.size, objects: objects.length, skippedTypes },
+    stats: { files: files.size, objects: objects.length, outOfScope, skippedTypes },
+  };
+}
+
+function readExtractJson(
+  files: Map<string, Uint8Array>,
+  given: unknown,
+  warnings: ParseWarning[],
+): ExtractFile | undefined {
+  let raw = given;
+  if (raw === undefined && files.has('extract.json')) {
+    try {
+      raw = JSON.parse(decoder.decode(files.get('extract.json')));
+    } catch {
+      raw = null; // reported below as an invalid extract, not a crash
+    }
+  }
+  if (raw === undefined) {
+    warnings.push({ message: 'No extract.json: system facts and usage data are missing.' });
+    return undefined;
+  }
+  const parsed = extractSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  warnings.push({
+    file: 'extract.json',
+    message: `Ignored: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+  });
+  return undefined;
+}
+
+interface FileGroup {
+  type: ObjectType;
+  name: string;
+  package: string;
+  files: string[];
+}
+
+/** Groups export files into objects by abapGit file name (`name.type.*`); unknown types are only counted. */
+function groupFiles(
+  paths: string[],
+  settings: RepoSettings,
+  rootPackage: string,
+): { groups: Map<string, FileGroup>; skippedTypes: Record<string, number> } {
+  const groups = new Map<string, FileGroup>();
+  const skippedTypes: Record<string, number> = {};
+  for (const path of [...paths].sort()) {
+    const base = path.slice(path.lastIndexOf('/') + 1);
+    if (base.startsWith('.') || base === 'extract.json' || base === 'package.devc.xml') continue;
+    const parts = base.split('.');
+    if (parts.length < 3) continue;
+    const typeCode = parts[1]!.toLowerCase();
+    const type = TYPES[typeCode];
+    if (!type) {
+      skippedTypes[typeCode] = (skippedTypes[typeCode] ?? 0) + 1;
+      continue;
+    }
+    const name = parts[0]!.toUpperCase().replace(/#/g, '/');
+    const key = `${type}:${name}`;
+    const group = groups.get(key) ?? {
+      type,
+      name,
+      package: packageFor(path, settings, rootPackage),
+      files: [],
+    };
+    group.files.push(path);
+    groups.set(key, group);
+  }
+  return { groups, skippedTypes };
+}
+
+const zeroGroups = (): Record<ObjectGroup, number> => ({ dictionary: 0, code: 0, cds: 0 });
+
+export interface PackageSummary {
+  name: string;
+  description?: string;
+  objects: number;
+  groups: Record<ObjectGroup, number>;
+}
+
+/** What an export contains, read without analysing any source: the basis for pre-checks and scope. */
+export interface ExportInspection {
+  rootPackage: string;
+  system: SystemInfo;
+  /** A valid extract.json was found (in the ZIP or delivered separately). */
+  hasExtract: boolean;
+  hasUsage: boolean;
+  files: number;
+  objects: number;
+  unreadable: number;
+  groups: Record<ObjectGroup, number>;
+  /** Sorted by name. */
+  packages: PackageSummary[];
+  skippedTypes: Record<string, number>;
+  warnings: ParseWarning[];
+}
+
+/**
+ * Reads an export's file names, extract.json, .abapgit.xml and package descriptions only. Takes milliseconds
+ * even for large exports, so it can run before the user decides what to scan.
+ */
+export function inspectExport(
+  zip: Uint8Array,
+  options: { extract?: unknown; limits?: ZipLimits } = {},
+): ExportInspection {
+  const { names, files } = listZip(
+    zip,
+    (path) => {
+      const base = path.slice(path.lastIndexOf('/') + 1);
+      return path === 'extract.json' || base === '.abapgit.xml' || base === 'package.devc.xml';
+    },
+    options.limits,
+  );
+  const warnings: ParseWarning[] = [];
+  const extract = readExtractJson(files, options.extract, warnings);
+  const rootPackage = (extract?.rootPackage ?? 'ROOT').toUpperCase();
+  const settings = repoSettings(files);
+  const { groups, skippedTypes } = groupFiles(names, settings, rootPackage);
+
+  const packages = new Map<string, PackageSummary>();
+  const pkg = (name: string) => {
+    let p = packages.get(name);
+    if (!p) packages.set(name, (p = { name, objects: 0, groups: zeroGroups() }));
+    return p;
+  };
+  const totals = zeroGroups();
+  for (const g of groups.values()) {
+    const p = pkg(g.package);
+    p.objects++;
+    p.groups[OBJECT_GROUP[g.type]]++;
+    totals[OBJECT_GROUP[g.type]]++;
+  }
+  let unreadable = 0;
+  let objects = groups.size;
+  for (const u of extract?.unreadableObjects ?? []) {
+    unreadable++;
+    const type = (TYPES[u.type.toLowerCase()] ?? 'OTHER') as ObjectType;
+    if (groups.has(`${type}:${u.name.toUpperCase()}`)) continue;
+    objects++;
+    const p = pkg((u.package ?? rootPackage).toUpperCase());
+    p.objects++;
+    p.groups[OBJECT_GROUP[type]]++;
+    totals[OBJECT_GROUP[type]]++;
+  }
+  for (const [path, bytes] of files) {
+    if (!path.endsWith('package.devc.xml')) continue;
+    try {
+      type DevcXml = { abapGit?: { 'asx:abap'?: { 'asx:values'?: { DEVC?: { CTEXT?: string } } } } };
+      const doc = xml.parse(decoder.decode(bytes)) as DevcXml;
+      const text = doc.abapGit?.['asx:abap']?.['asx:values']?.DEVC?.CTEXT;
+      const p = packages.get(packageFor(path, settings, rootPackage));
+      if (p && text) p.description = String(text).slice(0, 200);
+    } catch {
+      // A broken package file only costs the description.
+    }
+  }
+
+  return {
+    rootPackage,
+    system: extract?.system ?? {},
+    hasExtract: extract !== undefined,
+    hasUsage: Boolean(extract?.usage),
+    files: names.length,
+    objects,
+    unreadable,
+    groups: totals,
+    packages: [...packages.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    skippedTypes,
+    warnings,
   };
 }

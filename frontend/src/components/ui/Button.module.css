@@ -16,6 +16,10 @@
     border-color var(--duration) var(--ease);
 }
 
+.button:hover {
+  text-decoration: none;
+}
+
 .button:hover:not(:disabled) {
   background: #f0f3f8;
 }
@@ -33,6 +37,16 @@
 
 .primary:hover:not(:disabled) {
   background: var(--color-accent-hover);
+}
+
+.danger {
+  background: var(--color-bad);
+  border-color: var(--color-bad);
+  color: #fff;
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--color-bad-text);
 }
 
 .ghost {

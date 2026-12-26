@@ -1,3 +1,4 @@
+import type { DictionaryComparison } from './finding';
 import type { Access, CustomObject, ScanInput } from './facts';
 import type { Certainty, Matcher, Rule, Severity } from './rule';
 
@@ -10,6 +11,7 @@ export interface Hit {
   access?: Access;
   certainty?: Certainty;
   severity?: Severity;
+  comparison?: DictionaryComparison;
 }
 
 export interface MatchContext {

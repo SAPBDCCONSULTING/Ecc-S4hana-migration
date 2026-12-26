@@ -1,0 +1,2 @@
+REPORT zfx_migo.
+CALL TRANSACTION 'MIGO'.

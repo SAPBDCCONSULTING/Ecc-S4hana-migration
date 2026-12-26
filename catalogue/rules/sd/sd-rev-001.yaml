@@ -1,0 +1,30 @@
+id: SD-REV-001
+version: 1
+title: Uses SD revenue recognition tables (VBREVK, VBREVE, VBREVR, VBREVC)
+area: SD
+description: >-
+  SD revenue recognition (SD-BIL-RR) is not available in S/4HANA; revenue recognition moves to SAP Revenue
+  Accounting and Reporting (RAR). The revenue recognition tables VBREVK, VBREVE, VBREVR and VBREVC are no
+  longer filled.
+source:
+  type: simplification-item
+  title: 'ERP SD Revenue Recognition and SAP S/4HANA'
+  note: '2267342'
+releases: { from: '1511' }
+status: active
+matcher:
+  kind: table-reference
+  params: { tables: [VBREVK, VBREVE, VBREVR, VBREVC] }
+certainty: confirmed
+severity: high
+effort: { baseHours: 8, perOccurrenceHours: 2 }
+fix:
+  summary: >-
+    Rebuild the logic on SAP Revenue Accounting and Reporting (revenue contracts and their data) once the
+    business has defined the RAR migration. Needs a functional decision.
+  template: null
+tests:
+  positive: [positive/zfx_vbrevk.prog.abap]
+  negative: [negative/zfx_vbrk.prog.abap]
+reviewed_by: null
+reviewed_on: null
