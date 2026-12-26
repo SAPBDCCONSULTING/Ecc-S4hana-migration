@@ -218,3 +218,6 @@ are skipped. Rollback: redeploy an earlier deploy in Render; migrations only add
   `infra/docker-compose.yml` for `redis:8-alpine` if you prefer Redis itself.
 - **SeaweedFS** provides a local S3 endpoint (MinIO no longer publishes images). Production uses any
   S3-compatible store; the Render setup uses Neon object storage.
+
+
+.........................................
