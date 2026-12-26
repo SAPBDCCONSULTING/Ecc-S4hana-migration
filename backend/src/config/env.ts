@@ -60,8 +60,25 @@ const envSchema = z.object({
     .max(24 * 30)
     .default(12),
   COOKIE_SECURE: bool,
-  OPENAI_API_KEY: z.string().optional(),
-  OPENAI_MODEL: z.string().optional(),
+  /** openai (default when OPENAI_API_KEY is set) or fake (canned answers for local tests; refused in production). */
+  AI_PROVIDER: z.enum(['openai', 'fake']).optional(),
+  OPENAI_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  OPENAI_MODEL: z
+    .string()
+    .regex(/^[a-z0-9._-]+$/i, 'a model id such as gpt-6-luna')
+    .optional()
+    .or(z.literal('').transform(() => undefined))
+    .transform((v) => v ?? 'gpt-6-luna'),
+  /** Prices in USD per million tokens; only needed for a model the server has no price for. */
+  AI_PRICE_INPUT_USD_PER_M: z.coerce.number().min(0).max(1000).optional(),
+  AI_PRICE_OUTPUT_USD_PER_M: z.coerce.number().min(0).max(1000).optional(),
+  /** Spend limit per organisation and calendar month (UTC). 0 stops all AI requests. */
+  AI_MONTHLY_BUDGET_USD: z.coerce.number().min(0).max(100_000).default(25),
+  AI_REQUESTS_PER_USER_PER_HOUR: z.coerce.number().int().min(1).max(10_000).default(30),
+  AI_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -80,6 +97,10 @@ export function getEnv(): Env {
   }
   if (parsed.data.NODE_ENV === 'production' && !parsed.data.COOKIE_SECURE) {
     console.error('COOKIE_SECURE must be true in production.');
+    process.exit(1);
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.AI_PROVIDER === 'fake') {
+    console.error('AI_PROVIDER=fake is for local tests only and cannot be used in production.');
     process.exit(1);
   }
   cached = parsed.data;

@@ -31,6 +31,7 @@ function toDto(row: ProjectRow): Project {
     targetRelease: row.targetRelease as Project['targetRelease'],
     description: row.description,
     scope: row.scope ?? null,
+    aiEnabled: row.aiEnabled,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -114,7 +115,7 @@ export class ProjectsService {
     return toDto(await this.authorised(userId, projectId, 'viewer'));
   }
 
-  /** Changes name, description, target release or default scope (leads and admins). */
+  /** Changes name, description, target release, default scope or the AI switch (leads and admins). */
   async update(userId: string, projectId: string, input: UpdateProject): Promise<Project> {
     const before = await this.authorised(userId, projectId, 'lead');
     const changes: Partial<typeof projects.$inferInsert> = {};
@@ -124,6 +125,8 @@ export class ProjectsService {
     if (input.targetRelease !== undefined && input.targetRelease !== before.targetRelease)
       changes.targetRelease = input.targetRelease;
     if (input.scope !== undefined) changes.scope = input.scope;
+    if (input.aiEnabled !== undefined && input.aiEnabled !== before.aiEnabled)
+      changes.aiEnabled = input.aiEnabled;
     if (Object.keys(changes).length === 0) return toDto(before);
     try {
       return await this.db.transaction(async (tx) => {
@@ -141,6 +144,10 @@ export class ProjectsService {
               ...(changes.name ? { name: { from: before.name, to: row.name } } : {}),
               ...(changes.targetRelease
                 ? { targetRelease: { from: before.targetRelease, to: row.targetRelease } }
+                : {}),
+              // Turning AI on is consent to send source code to the AI provider: keep who and when.
+              ...(changes.aiEnabled !== undefined
+                ? { aiEnabled: { from: before.aiEnabled, to: row.aiEnabled } }
                 : {}),
             },
           },

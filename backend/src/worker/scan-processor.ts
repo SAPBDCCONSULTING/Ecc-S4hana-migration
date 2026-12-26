@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { ScanStage } from '@migrax/contracts';
 import { type Job, UnrecoverableError } from 'bullmq';
@@ -9,6 +7,7 @@ import { DB, type Database } from '../database/database.module';
 import { scans } from '../database/schema';
 import type { ScanJobData } from '../modules/scans/scan-queue';
 import { ObjectTooLargeError, StorageService } from '../modules/storage/storage.service';
+import { dictionaryDirs } from './dictionary-dirs';
 import { runInThread, ScanCancelled, ScanError } from './run-in-thread';
 import { ScanPersistence } from './scan-persistence';
 
@@ -43,14 +42,6 @@ export class ScanProcessor {
       .where(eq(scans.id, scanId))
       .returning({ cancel: scans.cancelRequested, status: scans.status });
     return !row || row.cancel || row.status !== 'running';
-  }
-
-  private dictionaryDirs(): { sourceDir: string; targetDir: string } | undefined {
-    const sourceDir = join(this.env.DICTIONARY_DIR, this.env.DICTIONARY_SOURCE);
-    const targetDir = join(this.env.DICTIONARY_DIR, this.env.DICTIONARY_TARGET);
-    return existsSync(join(sourceDir, 'meta.json')) && existsSync(join(targetDir, 'meta.json'))
-      ? { sourceDir, targetDir }
-      : undefined;
   }
 
   async process(job: Job<ScanJobData>): Promise<string> {
@@ -91,7 +82,7 @@ export class ScanProcessor {
       const downloadMs = Date.now() - started;
 
       await this.setStage(scanId, 'analysing', 15);
-      const dictionary = this.dictionaryDirs();
+      const dictionary = dictionaryDirs(this.env);
       // Copy into a dedicated buffer so it can be transferred to the thread without detaching a shared pool.
       const bytes = new Uint8Array(zip.length);
       bytes.set(zip);

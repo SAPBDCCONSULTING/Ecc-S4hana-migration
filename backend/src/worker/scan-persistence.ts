@@ -122,6 +122,7 @@ export class ScanPersistence {
               runs: o.usage?.runs ?? null,
               lastRun: o.usage?.lastRun ?? null,
               files: o.files,
+              sourceHash: o.sourceHash,
               tableClass: o.tableClass ?? null,
               fields: o.fields ?? null,
               uses: o.uses,

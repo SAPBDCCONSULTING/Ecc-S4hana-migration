@@ -16,6 +16,8 @@ export const projectSchema = z.object({
   description: z.string().nullable(),
   /** The scope of the last scan started, offered again for the next one. */
   scope: scanScopeSchema.nullable(),
+  /** AI assist is on: source code of objects people ask about is sent to the AI provider. */
+  aiEnabled: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -53,6 +55,8 @@ export const updateProjectSchema = z
     targetRelease: z.enum(TARGET_RELEASES).optional(),
     /** Default scope offered for the next scan; null means everything in the export. */
     scope: scanScopeSchema.nullable().optional(),
+    /** Turns AI assist on or off for the project. */
+    aiEnabled: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Change at least one setting.' });
 export type UpdateProject = z.infer<typeof updateProjectSchema>;

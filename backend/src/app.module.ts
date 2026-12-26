@@ -7,6 +7,7 @@ import { ConfigModule } from './config/config.module';
 import { getEnv } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health/health.controller';
+import { AiModule } from './modules/ai/ai.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
@@ -30,6 +31,7 @@ const env = getEnv();
     StorageModule,
     ScansModule,
     ReportsModule,
+    AiModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],

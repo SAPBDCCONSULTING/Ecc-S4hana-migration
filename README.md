@@ -118,6 +118,37 @@ production can route `/api` straight to the API instead.
   cannot be removed is logged (`Project deleted, but some files could not be removed`). The audit log keeps a
   `project.deleted` entry.
 
+## AI assist
+
+Explains a finding and suggests a code change, on the finding page. Off unless two things are true:
+
+1. The server has a provider: set `OPENAI_API_KEY` (the model is `OPENAI_MODEL`, default `gpt-6-luna`, the
+   cheapest suitable one). For a model without a built-in price set `AI_PRICE_INPUT_USD_PER_M` and
+   `AI_PRICE_OUTPUT_USD_PER_M`, otherwise AI stays off and the worker logs why. `AI_PROVIDER=fake` gives
+   canned answers without network calls for local testing (refused in production).
+2. A project lead or admin turns it on in the project's settings. That switch is the consent to send code; it is
+   recorded in the audit log (`project.updated`).
+
+How it works:
+
+- `POST /api/v1/findings/:id/ai` with `{ "kind": "explain" | "fix" }` (developers, leads, admins) answers `202`
+  and queues a job on the `ai` queue; the page polls `GET /api/v1/findings/:id/ai`. Viewers can read answers.
+- The worker reads only that object's files from the stored export and sends the whole object up to 6,000 lines;
+  larger objects send 300 lines around each place found and are marked "partial". Also sent: the rule text, the
+  standard fix and the places found. Never sent: user names, emails, the SAP system id. The code is passed as
+  data, and the prompt tells the model not to follow instructions inside it.
+- Answers are structured (validated against a schema), stored in `ai_results`, and only displayed. A suggested
+  fix is checked: it must match the current lines, the patched object must parse, and the same rule is re-run on
+  it. "Checked" means all three passed; anything else shows "Needs review". It does not prove the change is
+  right, so every answer is labelled "AI suggestion, review before use".
+- An answer is reused for the same rule version, the same code (hash of the object's files), model and prompt
+  version, also in later scans, without a new call.
+- Limits: `AI_MONTHLY_BUDGET_USD` per organisation and calendar month (default 25; `429 AI_BUDGET_EXCEEDED`)
+  and `AI_REQUESTS_PER_USER_PER_HOUR` (default 30; `429 AI_RATE_LIMITED`). Spend is shown in the settings.
+  With `gpt-6-luna` a request costs well under one cent.
+- The audit log records `ai.requested`, `ai.completed` and `ai.failed` with model, tokens and cost, never code
+  or answers. Requests are sent with `store: false`; OpenAI's API data-retention terms still apply.
+
 ## Security notes
 
 - Sessions: random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production); only its SHA-256

@@ -1,6 +1,7 @@
-import type { Activity, Assignee, CurrentUser, Finding, Project, Scan } from '@migrax/contracts';
+import type { Activity, Assignee, CurrentUser, Finding, FindingAi, Project, Scan } from '@migrax/contracts';
 import type { Metadata } from 'next';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
+import { AiAssist } from '@/features/ai/AiAssist';
 import { FindingBadges, FindingDetail } from '@/features/findings/FindingDetail';
 import { canRunScans, roleIn } from '@/features/scans/scan-access';
 import { ActivityFeed } from '@/features/workflow/Activity';
@@ -19,15 +20,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function FindingPage({ params }: Props) {
   const findingId = uuidOrNotFound((await params).findingId);
-  const [finding, user, activity] = await Promise.all([
+  const [finding, user, activity, ai] = await Promise.all([
     apiGet<Finding>(`/findings/${findingId}`),
     apiGet<CurrentUser>('/auth/me'),
     apiGet<{ items: Activity[] }>(`/findings/${findingId}/activity`),
+    apiGet<FindingAi>(`/findings/${findingId}/ai`),
   ]);
   const scan = await apiGet<Scan>(`/scans/${finding.scanId}`);
   const project = await apiGet<Project>(`/projects/${scan.projectId}`);
   // Developers, leads and admins work on findings; the server enforces the same rule.
-  const canEdit = canRunScans(roleIn(user, project));
+  const role = roleIn(user, project);
+  const canEdit = canRunScans(role);
   const assignees =
     canEdit && finding.workflow.status !== null
       ? (await apiGet<{ items: Assignee[] }>(`/projects/${project.id}/assignees`)).items
@@ -61,6 +64,15 @@ export default async function FindingPage({ params }: Props) {
             canEdit={canEdit}
             assignees={assignees}
             meId={user.id}
+          />
+        }
+        ai={
+          <AiAssist
+            key={finding.id}
+            findingId={finding.id}
+            initial={ai}
+            settingsHref={`/projects/${project.id}/settings`}
+            canManage={role === 'lead' || role === 'admin'}
           />
         }
         activity={<ActivityFeed findingId={finding.id} items={activity.items} canComment={canEdit} />}

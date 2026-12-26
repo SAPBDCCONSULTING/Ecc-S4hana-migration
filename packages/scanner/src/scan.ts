@@ -1,9 +1,9 @@
 import {
   type ExportScope,
-  parseExport,
   parseFiles,
   type ParsedExport,
   type ParseWarning,
+  readZip,
 } from '@migrax/abap-parser';
 import {
   type CatalogueLoadResult,
@@ -18,6 +18,7 @@ import {
   type FieldFact,
 } from '@migrax/rule-engine';
 import { DictionaryStore, type StoreMeta } from '@migrax/sap-dictionary';
+import { objectSourceHash } from './source-hash';
 
 export interface ScanRequest {
   /** abapGit offline export: a ZIP, or its files already unpacked (path → bytes). extract.json may sit at the root. */
@@ -43,6 +44,8 @@ export interface ObjectSummary {
   loc: number;
   unreadable: boolean;
   files: string[];
+  /** SHA-256 of the object's files; unchanged code keeps the same hash across exports. */
+  sourceHash: string;
   tableClass?: string;
   fields?: Omit<FieldFact, 'include'>[];
   usage: { runs: number; lastRun?: string } | null;
@@ -101,10 +104,8 @@ export async function scan(request: ScanRequest): Promise<ScanReport> {
     ...(request.extract === undefined ? {} : { extract: request.extract }),
     ...(request.scope ? { scope: request.scope } : {}),
   };
-  const parsed =
-    'zip' in request.input
-      ? parseExport(request.input.zip, parseOptions)
-      : parseFiles(request.input.files, parseOptions);
+  const files = 'zip' in request.input ? readZip(request.input.zip) : request.input.files;
+  const parsed = parseFiles(files, parseOptions);
   const t1 = performance.now();
 
   let dictionary: { source: DictionaryLookup; target: DictionaryLookup } | undefined;
@@ -164,6 +165,7 @@ export async function scan(request: ScanRequest): Promise<ScanReport> {
         loc: o.loc,
         unreadable: o.unreadable ?? false,
         files: o.files,
+        sourceHash: objectSourceHash(o.files, files),
         ...(o.tableClass ? { tableClass: o.tableClass } : {}),
         ...(o.fields ? { fields: o.fields.map(({ include: _include, ...f }) => f) } : {}),
         // Same rule as the engine: an executable object missing from collected usage data never ran.

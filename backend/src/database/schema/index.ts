@@ -1,5 +1,10 @@
 import {
   ACTIVITY_KINDS,
+  AI_KINDS,
+  AI_RESULT_STATUSES,
+  type AiExplanation,
+  type AiFix,
+  type AiValidation,
   CERTAINTIES,
   DISPOSITIONS,
   FINDING_STATUSES,
@@ -17,6 +22,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  numeric,
   doublePrecision,
   index,
   inet,
@@ -111,6 +117,8 @@ export const projects = pgTable(
     description: text('description'),
     /** Scope of the last scan started; the default for the next one. Null = everything. */
     scope: jsonb('scope').$type<ScanScope>(),
+    /** AI assist opt-in: off by default because it sends source code to the AI provider. */
+    aiEnabled: boolean('ai_enabled').notNull().default(false),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
@@ -282,6 +290,8 @@ export const scanObjects = pgTable(
     runs: integer('runs'),
     lastRun: text('last_run'),
     files: jsonb('files').$type<string[]>().notNull().default([]),
+    /** SHA-256 of the object's files, set by the scan (scans from before it get it when AI assist reads the object). */
+    sourceHash: text('source_hash'),
     tableClass: text('table_class'),
     fields: jsonb('fields').$type<DictionaryField[]>(),
     uses: jsonb('uses').$type<string[]>().notNull().default([]),
@@ -407,4 +417,63 @@ export const findingActivity = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('finding_activity_finding_idx').on(t.projectId, t.fingerprint, t.createdAt)],
+);
+
+export const aiKindEnum = pgEnum('ai_kind', AI_KINDS);
+export const aiResultStatusEnum = pgEnum('ai_result_status', AI_RESULT_STATUSES);
+
+/**
+ * One AI request about a finding and its answer. A succeeded answer is reused for any later request with the
+ * same cache key (kind, rule and version, object source hash, model, prompt version) in the project, so
+ * unchanged code is never sent twice. Only the answer, token counts and cost are kept, never the prompt.
+ */
+export const aiResults = pgTable(
+  'ai_results',
+  {
+    id: uuid('id').primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: aiKindEnum('kind').notNull(),
+    status: aiResultStatusEnum('status').notNull().default('queued'),
+    /** Rule + object: the same finding in every scan of the project. */
+    fingerprint: text('fingerprint').notNull(),
+    findingId: uuid('finding_id').references(() => findings.id, { onDelete: 'set null' }),
+    scanId: uuid('scan_id').references(() => scans.id, { onDelete: 'set null' }),
+    ruleId: text('rule_id').notNull(),
+    ruleVersion: integer('rule_version').notNull(),
+    model: text('model').notNull(),
+    promptVersion: integer('prompt_version').notNull(),
+    /** Known once the worker has read the object's files. */
+    sourceHash: text('source_hash'),
+    cacheKey: text('cache_key'),
+    cached: boolean('cached').notNull().default(false),
+    context: jsonb('context').$type<{ partial: boolean; files: number; lines: number }>(),
+    explanation: jsonb('explanation').$type<AiExplanation>(),
+    fix: jsonb('fix').$type<AiFix>(),
+    validation: jsonb('validation').$type<AiValidation>(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6, mode: 'number' }).notNull().default(0),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    requestedBy: uuid('requested_by').references(() => users.id, { onDelete: 'set null' }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index('ai_results_finding_idx').on(t.projectId, t.fingerprint, t.kind, t.createdAt.desc()),
+    index('ai_results_cache_idx')
+      .on(t.projectId, t.cacheKey)
+      .where(sql`${t.status} = 'succeeded'`),
+    // Spend per organisation and month.
+    index('ai_results_org_created_idx').on(t.organizationId, t.createdAt),
+    // One request in flight per finding and kind; a double click joins the running one.
+    uniqueIndex('ai_results_one_active')
+      .on(t.projectId, t.fingerprint, t.kind)
+      .where(sql`${t.status} in ('queued', 'running')`),
+  ],
 );

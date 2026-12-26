@@ -153,15 +153,18 @@ export function FindingBadges({ finding }: { finding: Finding }) {
 
 /**
  * `status` goes at the top of the side column (first on narrow screens, where the side column moves below
- * the content) and `activity` at the end of the main column.
+ * the content), `ai` after "What to do", and `activity` at the end of the main column.
  */
 export function FindingDetail({
   finding: f,
   status,
+  ai,
   activity,
 }: {
   finding: Finding;
   status?: ReactNode;
+  /** Shown after "What to do". */
+  ai?: ReactNode;
   activity?: ReactNode;
 }) {
   const source = safeUrl(f.source.url);
@@ -218,6 +221,8 @@ export function FindingDetail({
             </table>
           )}
         </section>
+
+        {ai}
 
         {comparisons.length > 0 && <DictionaryComparison comparisons={comparisons} />}
 

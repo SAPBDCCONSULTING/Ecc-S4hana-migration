@@ -1,8 +1,9 @@
-import type { CurrentUser, Project, ProjectMember, Scan } from '@migrax/contracts';
+import type { AiUsage, CurrentUser, Project, ProjectMember, Scan } from '@migrax/contracts';
 import type { Metadata } from 'next';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Alert } from '@/components/ui/Alert';
+import { AiSettings } from '@/features/ai/AiSettings';
 import { roleIn } from '@/features/scans/scan-access';
 import { DeleteProject } from '@/features/settings/DeleteProject';
 import { MembersList } from '@/features/settings/MembersList';
@@ -23,12 +24,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function ProjectSettingsPage({ params }: Params) {
   const projectId = uuidOrNotFound((await params).projectId);
-  const [project, user, members, scans] = await Promise.all([
+  const [project, user, members, scans, aiUsage] = await Promise.all([
     apiGet<Project>(`/projects/${projectId}`),
     apiGet<CurrentUser>('/auth/me'),
     apiGet<{ items: ProjectMember[] }>(`/projects/${projectId}/members`),
     // Same request as the sidebar's scan picker.
     apiGet<{ items: Scan[]; nextCursor: string | null }>(`/projects/${projectId}/scans?limit=20`),
+    apiGet<AiUsage>(`/projects/${projectId}/ai/usage`),
   ]);
   const role = roleIn(user, project);
   // The server enforces these rules; here they only decide what is shown.
@@ -74,6 +76,10 @@ export default async function ProjectSettingsPage({ params }: Params) {
             <ScopeForm project={project} />
           </section>
         )}
+        <section className={styles.card} aria-labelledby="ai-title">
+          <h2 id="ai-title">AI assist</h2>
+          <AiSettings project={project} usage={aiUsage} canEdit={canEdit} />
+        </section>
         <section className={styles.card} aria-labelledby="members-title">
           <h2 id="members-title">People with access</h2>
           <MembersList members={members.items} organization={organization} />
